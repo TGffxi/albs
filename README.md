@@ -1,3 +1,54 @@
+# ALBS Touch — Android touchscreen fork
+
+[![Download APK](https://img.shields.io/badge/Android-Download%20Touch%20V4-3DDC84?logo=android&logoColor=white)](https://github.com/TGffxi/albs/releases/download/touch-v4-0.0.7/albs-touch-v4-v0.0.7-arm64.apk)
+[![Releases](https://img.shields.io/github/v/release/TGffxi/albs?include_prereleases&label=Touch%20releases)](https://github.com/TGffxi/albs/releases)
+[![Upstream](https://img.shields.io/badge/upstream-gminustwo%2Falbs-blue)](https://github.com/gminustwo/albs)
+
+**An unofficial Android-focused touchscreen extension of A Link Between Screens by [gminustwo](https://github.com/gminustwo/albs), based on upstream v0.0.7.** The upstream native recompiler, graphics, single-screen presentation and game runtime are the foundation of this work. Our additions are specifically the mobile input layer, its configuration, and Android release tooling. This is not a new game port or a replacement for upstream.
+
+![ALBS Touch V4 control layout concept](docs/touch-layout.svg)
+
+*Illustrative layout concept, not a gameplay screenshot. Actual controls are translucent and can be adjusted.*
+
+## What this fork adds
+
+| Area | Touch V4 |
+|---|---|
+| Movement | Floating analog stick appears wherever the free left half is touched during gameplay; recenters and disappears on release. Adjustable stick travel. |
+| Action buttons | 3DS diamond: X top, A right, B bottom, Y left. Individually draggable and resizable (50–170%) with persistent positions. |
+| Shoulder buttons | Larger L/R touch targets; separate directional pad. |
+| Multitouch | Independent pointer handling for moving and attacking at the same time. |
+| Menus | Engine-reported menu state hides gameplay controls and releases screen touch for inventory, map and settings. Optional navigation buttons via Pad. |
+| Shortcuts | Map, Gear, Select (Items), Start, Touch (pointer click), Menu, Quick Save, Quick Load, fast-forward and experimental Spin shortcut. |
+| Customization | Global size, opacity, edge inset, vertical offset, analog travel, optional automatic hiding when a physical controller is connected. |
+| Packaging | Separate Android application ID, ARM64 APK, persistent private signing key and certificate verification for future updates. |
+
+## Download and installation
+
+**[Download the signed Android APK](https://github.com/TGffxi/albs/releases/download/touch-v4-0.0.7/albs-touch-v4-v0.0.7-arm64.apk)** · [Release notes and checksum](https://github.com/TGffxi/albs/releases/tag/touch-v4-0.0.7)
+
+1. Install the APK (Android ARM64). It uses the separate package ID `io.github.gminustwo.albw.touch`; the original ALBS application can remain installed.
+2. In the GAME tab, choose your own supported decrypted game dump.
+3. Build the matching Android native module using the upstream instructions, or import your existing compatible v0.0.7 `recomp-android` directory using **Import the native code...**.
+4. Press **Play**. Hold **Pad** to open touch settings. Select **Edit A / B / X / Y layout** to drag buttons and set their sizes. Tap Pad to toggle controls; in a menu it can expose navigation buttons.
+
+A PC-free native compilation was completed in Termux on a Redmi K60 Ultra during development using the upstream v0.0.7 recompiler and Zig 0.15.2; this is a tested development route, not a built-in APK feature or a guarantee for every Android device.
+
+**Migration:** early V3/V4 test APKs used temporary debug signing keys. Back up your game saves (`user/native-save/`) and quick save (`user/states/native-quick.state`) before replacing those APKs. The published V4 APK is the first persistently signed release. Keep a backup of saves and native modules. Future releases must retain the same signing certificate. Save-state compatibility between versions is not guaranteed.
+
+## Status, source and feedback
+
+- [Touch implementation branch](https://github.com/TGffxi/albs/tree/touch/v0.0.7) and [technical notes](https://github.com/TGffxi/albs/blob/touch/v0.0.7/docs/TOUCH-ANDROID.md).
+- [Verified signed build](https://github.com/TGffxi/albs/actions/runs/50173951403) and [release publication](https://github.com/TGffxi/albs/actions/runs/50179137204).
+- V3 touch gameplay was tested on a Redmi K60 Ultra. V4 compiles and its signing and package contents have been verified; on-device regression testing of menu routing and the layout editor is still pending.
+- Report fork-specific Android touch problems in [this fork's issues](https://github.com/TGffxi/albs/issues). Please include version, device, menu/gameplay state and reproduction steps. Upstream issues should be reported upstream only if reproducible there.
+
+All credit for the original native port goes to gminustwo and the upstream contributors. The Android touch additions were developed with AI assistance and device testing. No ROM, Nintendo assets or recompiled game library is distributed in the APK. The upstream project and licensing information follow below.
+
+---
+
+## Original project documentation
+
 # A Link Between Screens
 
 [![release](https://img.shields.io/github/v/release/gminustwo/albs?filter=v%2A&sort=semver&display_name=tag&label=release&color=orange)](https://github.com/gminustwo/albs/releases/latest)
