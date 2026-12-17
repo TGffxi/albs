@@ -31,7 +31,7 @@ android {
     ndkVersion = "27.3.13750724"
 
     defaultConfig {
-        applicationId = "io.github.gminustwo.albw"
+        applicationId = "io.github.gminustwo.albw.touch"
         minSdk = 29
         targetSdk = 35
         versionCode = albwVersionCode

@@ -385,6 +385,90 @@ JNIEXPORT void JNICALL Java_io_github_gminustwo_albw_BottomDisplay_bottomTouch(J
     SDL_PushEvent(&e);
 }
 
+
+/* Android touch controller, fed by UI thread and consumed only on the SDL game thread. */
+#include "input.h"
+typedef struct { int buttons,x,y; } AlbwTouchState;
+static pthread_mutex_t touch_lock=PTHREAD_MUTEX_INITIALIZER;
+static AlbwTouchState touch_queue[128];
+static unsigned touch_head,touch_count;
+static int touch_active;
+JNIEXPORT void JNICALL Java_io_github_gminustwo_albw_TouchPad_state(JNIEnv *env,jclass cls,jboolean active,jint buttons,jint x,jint y) {
+    (void)env;(void)cls;
+    pthread_mutex_lock(&touch_lock);
+    touch_active=active;
+    if(!active){touch_head=touch_count=0;}
+    else {
+        AlbwTouchState s={buttons,x,y};
+        unsigned tail=(touch_head+touch_count)%128,last=(tail+127)%128;
+        if(touch_count&&touch_queue[last].buttons==buttons)touch_queue[last]=s;
+        else if(touch_count<128){touch_queue[tail]=s;++touch_count;}
+        else {touch_head=0;touch_count=1;touch_queue[0]=s;}
+    }
+    pthread_mutex_unlock(&touch_lock);
+}
+static void touch_hotkeys(unsigned before,unsigned after) {
+    static const SDL_Keycode key[]={SDLK_F1,SDLK_F5,SDLK_F8};
+    for(int i=0;i<3;i++){
+        unsigned bit=1u<<(26+i);if(!((before^after)&bit))continue;
+        SDL_Event e;SDL_zero(e);e.type=(after&bit)?SDL_KEYDOWN:SDL_KEYUP;
+        e.key.state=(after&bit)?SDL_PRESSED:SDL_RELEASED;
+        e.key.keysym.sym=key[i];e.key.keysym.scancode=SDL_GetScancodeFromKey(key[i]);SDL_PushEvent(&e);
+    }
+}
+void albw_android_touchpad_frame(void) {
+#if SDL_VERSION_ATLEAST(2,24,0)
+    static SDL_Joystick *pad;
+    static SDL_JoystickID id=-1;
+    static AlbwTouchState held;
+    static int failed;
+    AlbwTouchState s={0,0,0};int active,have=0;
+    pthread_mutex_lock(&touch_lock);
+    active=touch_active;
+    if(touch_count){s=touch_queue[touch_head];touch_head=(touch_head+1)%128;--touch_count;have=1;}
+    pthread_mutex_unlock(&touch_lock);
+    if(!active){
+        failed=0;
+        if(pad){
+            touch_hotkeys((unsigned)held.buttons,0);
+            for(int i=0;i<SDL_NumJoysticks();i++)if(SDL_JoystickGetDeviceInstanceID(i)==id){SDL_JoystickDetachVirtual(i);break;}
+            SDL_JoystickClose(pad);pad=NULL;id=-1;held=(AlbwTouchState){0,0,0};
+        }return;
+    }
+    if(!pad&&!failed){
+        SDL_VirtualJoystickDesc d;SDL_zero(d);
+        d.version=SDL_VIRTUAL_JOYSTICK_DESC_VERSION;d.type=SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+        d.name="ALBW Touch Gamepad";d.naxes=SDL_CONTROLLER_AXIS_MAX;d.nbuttons=SDL_CONTROLLER_BUTTON_MAX;
+        d.axis_mask=(1u<<SDL_CONTROLLER_AXIS_MAX)-1;d.button_mask=(1u<<SDL_CONTROLLER_BUTTON_MAX)-1;
+        int idx=SDL_JoystickAttachVirtualEx(&d);
+        if(idx<0||!(pad=SDL_JoystickOpen(idx))){
+            fprintf(stderr,"ALBW touch: virtual controller failed: %s\n",SDL_GetError());
+            if(idx>=0)SDL_JoystickDetachVirtual(idx);failed=1;return;
+        }
+        id=SDL_JoystickInstanceID(pad);
+        SDL_JoystickSetVirtualAxis(pad,SDL_CONTROLLER_AXIS_TRIGGERLEFT,-32768);
+        SDL_JoystickSetVirtualAxis(pad,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,-32768);
+        fprintf(stderr,"ALBW touch: virtual controller ready\n");
+    }
+    if(!pad||!have)return;
+    unsigned diff=(unsigned)(held.buttons^s.buttons);
+    touch_hotkeys((unsigned)held.buttons,(unsigned)s.buttons);
+    int rd=input_right_stick_dpad();
+    for(int b=0;b<SDL_CONTROLLER_BUTTON_MAX;b++){
+        if(b>=SDL_CONTROLLER_BUTTON_DPAD_UP&&b<=SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
+            SDL_JoystickSetVirtualButton(pad,b,(!rd&&(s.buttons&(1u<<b)))?SDL_PRESSED:SDL_RELEASED);
+        else if(diff&(1u<<b))SDL_JoystickSetVirtualButton(pad,b,(s.buttons&(1u<<b))?SDL_PRESSED:SDL_RELEASED);
+    }
+    SDL_JoystickSetVirtualAxis(pad,SDL_CONTROLLER_AXIS_RIGHTX,(Sint16)(rd?32767*(((s.buttons>>14)&1)-((s.buttons>>13)&1)):0));
+    SDL_JoystickSetVirtualAxis(pad,SDL_CONTROLLER_AXIS_RIGHTY,(Sint16)(rd?32767*(((s.buttons>>12)&1)-((s.buttons>>11)&1)):0));
+    if(diff&(1u<<24))SDL_JoystickSetVirtualAxis(pad,SDL_CONTROLLER_AXIS_TRIGGERLEFT,(s.buttons&(1u<<24))?32767:-32768);
+    if(diff&(1u<<25))SDL_JoystickSetVirtualAxis(pad,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,(s.buttons&(1u<<25))?32767:-32768);
+    if(s.x!=held.x)SDL_JoystickSetVirtualAxis(pad,SDL_CONTROLLER_AXIS_LEFTX,(Sint16)s.x);
+    if(s.y!=held.y)SDL_JoystickSetVirtualAxis(pad,SDL_CONTROLLER_AXIS_LEFTY,(Sint16)s.y);
+    held=s;
+#endif
+}
+
 /* ---- performance hints (ADPF: Android's APerformanceHint, API 33) ----
    #37 (a Galaxy S25+, Snapdragon 8 Elite): at 60 FPS each frame took the game's thread 10 ms and the GX commands 9 ms,
    at 120 FPS 7.5 and 7 ms on the same phone: between frames, with the threads asleep, Android lowers the processor's

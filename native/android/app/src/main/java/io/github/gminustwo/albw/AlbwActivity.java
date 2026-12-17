@@ -20,6 +20,7 @@ public class AlbwActivity extends SDLActivity {
     static final int PICK_GPU_DRIVER = 1;
     static final int PICK_GAME_FILE = 2;
     static final int PICK_NATIVE_CODE = 3;
+    private TouchPad touchPad;
     private BottomDisplay bottom;   // the 3DS's bottom screen on a second display (BottomDisplay)
     private File importFolder;      // where the file chosen with pickImport goes
 
@@ -40,10 +41,16 @@ public class AlbwActivity extends SDLActivity {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         bottom = new BottomDisplay(this);
+        for(String arg:getArguments()) if("--play".equals(arg)){
+            touchPad=new TouchPad(this);
+            addContentView(touchPad,new android.view.ViewGroup.LayoutParams(-1,-1));
+            break;
+        }
     }
 
     @Override
     protected void onPause() {
+        if(touchPad!=null)touchPad.pausePad();
         bottom.onPause();   // first: the game's thread still runs to let go of the bottom screen's surface
         super.onPause();
     }
@@ -52,6 +59,12 @@ public class AlbwActivity extends SDLActivity {
     protected void onResume() {
         super.onResume();
         bottom.onResume();
+        if(touchPad!=null)touchPad.resumePad();
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus){
+        super.onWindowFocusChanged(hasFocus);
+        if(!hasFocus&&touchPad!=null)touchPad.focusLost();
     }
 
     /** From the game (video.c, through android.c): the bottom screen on a second display, or not. */

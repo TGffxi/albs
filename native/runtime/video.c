@@ -2408,6 +2408,10 @@ static void bottom_draw(const Img *sb, uint32_t idx) {
 #endif
 
 int video_frame(void) {
+#ifdef __ANDROID__
+    extern void albw_android_touchpad_frame(void);
+    if(!g_input_none)albw_android_touchpad_frame();
+#endif
     test_pad_frame();
     {   /* PWR_TEST_STALL=<from s>,<every s>,<ms>: the main thread held that long now and then, from that run time on, as a
            controller scan after a Bluetooth reconnect held it (292 ms on 2026-11-19): the game's next frame then measures
