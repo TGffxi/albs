@@ -1,0 +1,25 @@
+name: Promote ALBS Touch V4
+on:
+  push:
+    branches: [release/albs-touch-v4]
+    paths: ['.github/workflows/promote-touch-v4.yml']
+permissions:
+  contents: write
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: touch-v4-0.0.7
+    steps:
+      - name: Promote existing release without replacing assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --json isDraft,assets,body > release.json
+          jq -e '(.isDraft == false) and any(.assets[]; .name == "albs-touch-v4-v0.0.7-arm64.apk" and .size == 6480633) and any(.assets[]; .name == "SHA256SUMS.txt") and any(.assets[]; .name == "CERTIFICATE.txt")' release.json
+          jq -r '.body' release.json | sed 's/This is a prerelease\./This is the regular V4 release; on-device regression testing is still pending./g' > notes.md
+          gh release edit "$TAG" --prerelease=false --latest --notes-file notes.md
+          gh release view "$TAG" --json isDraft,isPrerelease,url | tee result.json
+          jq -e '.isDraft == false and .isPrerelease == false' result.json
