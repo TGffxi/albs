@@ -15,6 +15,25 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Prepare persistent release signer
+        shell: bash
+        env:
+          ALBW_KEYSTORE_B64: ${{ secrets.ALBW_ANDROID_KEYSTORE_B64 }}
+          ALBW_ANDROID_KEYSTORE_PASS: ${{ secrets.ALBW_ANDROID_KEYSTORE_PASS }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$ALBW_KEYSTORE_B64" || -z "$ALBW_ANDROID_KEYSTORE_PASS" ]]; then
+            echo "::error::Persistent release signing is not configured. Set both ALBW_ANDROID_KEYSTORE_B64 and ALBW_ANDROID_KEYSTORE_PASS. No temporary debug-signed APK will be produced."
+            exit 1
+          fi
+          umask 077
+          key="$RUNNER_TEMP/albs-touch-release.p12"
+          printf '%s' "$ALBW_KEYSTORE_B64" | base64 --decode > "$key"
+          expected="$(keytool -exportcert -keystore "$key" -storetype PKCS12 -storepass:env ALBW_ANDROID_KEYSTORE_PASS -alias albs-touch | sha256sum | cut -d' ' -f1)"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          echo "ALBW_ANDROID_KEYSTORE=$key" >> "$GITHUB_ENV"
+          echo "ALBW_ANDROID_KEY_ALIAS=albs-touch" >> "$GITHUB_ENV"
+          echo "ALBW_EXPECTED_CERT_SHA256=$expected" >> "$GITHUB_ENV"
       - name: SDK and source dependencies
         shell: bash
         run: |
@@ -39,6 +58,8 @@ jobs:
           git clone --depth 1 --branch v1.6.50 https://github.com/pnggroup/libpng.git "$RUNNER_TEMP/albw-deps/png"
       - name: Build ARM64 APK without game data
         shell: bash
+        env:
+          ALBW_ANDROID_KEYSTORE_PASS: ${{ secrets.ALBW_ANDROID_KEYSTORE_PASS }}
         run: |
           set -euo pipefail
           cd native/android
@@ -52,7 +73,11 @@ jobs:
           set -euo pipefail
           apk=$(find native/android/app/build/outputs/apk/release -name '*.apk' -print -quit)
           test -n "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" | tee signer.txt
+          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' signer.txt)"
+          [[ "$actual" == "$ALBW_EXPECTED_CERT_SHA256" ]]
+          [[ "$(grep -cE '^Signer #[0-9]+ certificate SHA-256 digest:' signer.txt)" == 1 ]]
+          echo "Persistent signing certificate verified: $actual"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='io.github.gminustwo.albw.touch'"
           unzip -Z1 "$apk" | grep -Fx lib/arm64-v8a/libmain.so
           unzip -Z1 "$apk" | grep -Fx lib/arm64-v8a/libSDL2.so
@@ -65,3 +90,7 @@ jobs:
           name: albs-touch-v4-v0.0.7-arm64
           path: dist/
           if-no-files-found: error
+      - name: Remove temporary signing material
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/albs-touch-release.p12"
