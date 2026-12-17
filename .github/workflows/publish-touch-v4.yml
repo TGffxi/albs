@@ -40,7 +40,31 @@ jobs:
           signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -x "$signer"
           "$signer" verify --verbose --print-certs albs-touch-v4-v0.0.7-arm64.apk | tee CERTIFICATE.txt
-          test "$(grep -cE '^Signer #[0-9]+ certificate SHA-256 digest:' CERTIFICATE.txt)" = 1
+          grep -Fx 'Number of signers: 1' CERTIFICATE.txt
+          grep -E '^(Signer #1|V2 Signer):? certificate SHA-256 digest: f4d6ac5158f90cded8cea2d4af67668ccf207925af70a083a2e82e03d0fc3469
+      - name: Publish versioned prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite its assets."
+            exit 0
+          fi
+          cat > notes.md <<'EOF'
+          ALBS Touch V4 based on upstream v0.0.7, Android ARM64.
+
+          - Floating analog stick during gameplay.
+          - Automatic menu detection and direct touchscreen access in menus.
+          - Individually movable and resizable A/B/X/Y buttons, with saved layout.
+          - Persistent APK signing for future updates.
+
+          First build with the persistent signing certificate. Earlier temporary debug-signed builds cannot be upgraded in place: back up saves before replacing them.
+          Import your own compatible game dump and previously built native module. No ROM or game code is included.
+          Compilation, package and signature checks passed in the source build; device testing of V4 is pending. This is a prerelease.
+          EOF
+          gh release create "$TAG" --target "$SOURCE_SHA" --title "ALBS Touch V4 (0.0.7) – Android ARM64" --notes-file notes.md --prerelease albs-touch-v4-v0.0.7-arm64.apk SHA256SUMS.txt CERTIFICATE.txt
+ CERTIFICATE.txt
       - name: Publish versioned prerelease
         shell: bash
         run: |
