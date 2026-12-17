@@ -42,7 +42,9 @@ jobs:
         run: |
           set -euo pipefail
           cd native/android
+          sed -i 's/\r$//' gradlew
           chmod +x gradlew
+          ./gradlew --version
           ./gradlew --no-daemon assembleRelease -Palbw.sdl2="$RUNNER_TEMP/albw-deps/sdl2" -Palbw.zstd="$RUNNER_TEMP/albw-deps/zstd" -Palbw.png="$RUNNER_TEMP/albw-deps/png" -Palbw.jobs=3
       - name: Verify APK
         shell: bash
