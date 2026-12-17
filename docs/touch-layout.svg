@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="530" viewBox="0 0 1000 530">
+<rect width="1000" height="530" rx="22" fill="#19221e"/>
+<g font-family="system-ui, sans-serif" fill="#f3eee1">
+<text x="34" y="46" font-size="29" font-weight="700">ALBS Touch V4</text>
+<text x="966" y="46" font-size="15" text-anchor="end" fill="#b8c2b9">ANDROID • SINGLE SCREEN • LAYOUT CONCEPT</text>
+<rect x="34" y="65" width="932" height="419" rx="28" fill="#111715" stroke="#66766b" stroke-width="2"/>
+<rect x="46" y="77" width="908" height="395" rx="20" fill="#344b3b"/>
+<path d="M47 340 Q170 210 310 300 T570 275 T954 325 L954 451 Q954 472 934 472 H66 Q46 472 46 452 Z" fill="#415a45"/>
+<rect x="57" y="135" width="443" height="325" rx="15" fill="#ffffff" fill-opacity=".035" stroke="#b7c5ad" stroke-dasharray="6 6" stroke-opacity=".6"/>
+<text x="75" y="161" font-size="15" fill="#d2dfcc">Floating stick zone</text>
+<text x="75" y="182" font-size="12" fill="#d2dfcc">Appears at the first touch during gameplay</text>
+<g fill="#191f1c" fill-opacity=".65" stroke="#c4cabb" stroke-width="1.5">
+<rect x="58" y="89" width="122" height="48" rx="17"/><rect x="820" y="89" width="122" height="48" rx="17"/>
+<rect x="316" y="98" width="72" height="30" rx="10"/><rect x="394" y="98" width="72" height="30" rx="10"/><rect x="472" y="98" width="72" height="30" rx="10"/><rect x="550" y="98" width="72" height="30" rx="10"/><rect x="628" y="98" width="72" height="30" rx="10"/>
+<rect x="316" y="429" width="72" height="30" rx="10"/><rect x="394" y="429" width="72" height="30" rx="10"/><rect x="472" y="429" width="72" height="30" rx="10"/><rect x="550" y="429" width="72" height="30" rx="10"/><rect x="628" y="429" width="72" height="30" rx="10"/>
+<rect x="830" y="247" width="71" height="29" rx="10"/>
+<rect x="88" y="355" width="32" height="32" rx="7"/><rect x="52" y="391" width="32" height="32" rx="7"/><rect x="124" y="391" width="32" height="32" rx="7"/><rect x="88" y="427" width="32" height="32" rx="7"/>
+<circle cx="238" cy="297" r="52"/><circle cx="256" cy="279" r="19" fill="#bfc9bf"/>
+<circle cx="866" cy="325" r="27"/><circle cx="914" cy="373" r="27"/><circle cx="866" cy="421" r="27"/><circle cx="818" cy="373" r="27"/>
+</g>
+<g text-anchor="middle" font-weight="600">
+<text x="119" y="121" font-size="24">L</text><text x="881" y="121" font-size="24">R</text>
+<text x="352" y="118" font-size="13">Map</text><text x="430" y="118" font-size="13">Gear</text><text x="508" y="118" font-size="13">Menu</text><text x="586" y="118" font-size="13">Touch</text><text x="664" y="118" font-size="13">Pad</text>
+<text x="352" y="449" font-size="13">Q.Save</text><text x="430" y="449" font-size="13">Q.Load</text><text x="508" y="449" font-size="13">FF</text><text x="586" y="449" font-size="13">Select</text><text x="664" y="449" font-size="13">Start</text>
+<text x="866" y="266" font-size="13">Spin</text>
+<text x="104" y="376" font-size="15">▲</text><text x="68" y="412" font-size="15">◀</text><text x="140" y="412" font-size="15">▶</text><text x="104" y="448" font-size="15">▼</text>
+<text x="866" y="333" font-size="23">X</text><text x="914" y="381" font-size="23">A</text><text x="866" y="429" font-size="23">B</text><text x="818" y="381" font-size="23">Y</text>
+</g>
+<text x="726" y="211" font-size="15" text-anchor="middle" fill="#f4d59a">Individual face-button positions &amp; sizes</text>
+<path d="M762 220 L820 303" stroke="#f4d59a" stroke-width="1.5" fill="none"/>
+<text x="34" y="510" font-size="14" fill="#b8c2b9">Schematic illustration, not an in-game screenshot. Menu mode releases the touchscreen.</text>
+</g></svg>
