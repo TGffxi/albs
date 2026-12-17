@@ -1,0 +1,65 @@
+name: Publish ALBS Touch V4
+on:
+  push:
+    branches: [release/albs-touch-v4]
+    paths: ['.github/workflows/publish-touch-v4.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: publish-albs-touch-v4
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: '50173951403'
+      SOURCE_SHA: '6622c90b24009bb2ee81236c50ce528a02cc20d1'
+      TAG: touch-v4-0.0.7
+    steps:
+      - name: Require successful exact signed build
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run watch "$RUN_ID" --exit-status --interval 15
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" | jq -e --arg sha "$SOURCE_SHA" '.head_sha == $sha and .head_branch == "touch/v0.0.7" and .conclusion == "success"'
+      - name: Download and verify APK artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          gh run download "$RUN_ID" -n albs-touch-v4-v0.0.7-arm64
+          test -f albs-touch-v4-v0.0.7-arm64.apk
+          test -f SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$signer"
+          "$signer" verify --verbose --print-certs albs-touch-v4-v0.0.7-arm64.apk | tee CERTIFICATE.txt
+          test "$(grep -cE '^Signer #[0-9]+ certificate SHA-256 digest:' CERTIFICATE.txt)" = 1
+      - name: Publish versioned prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite its assets."
+            exit 0
+          fi
+          cat > notes.md <<'EOF'
+          ALBS Touch V4 based on upstream v0.0.7, Android ARM64.
+
+          - Floating analog stick during gameplay.
+          - Automatic menu detection and direct touchscreen access in menus.
+          - Individually movable and resizable A/B/X/Y buttons, with saved layout.
+          - Persistent APK signing for future updates.
+
+          First build with the persistent signing certificate. Earlier temporary debug-signed builds cannot be upgraded in place: back up saves before replacing them.
+          Import your own compatible game dump and previously built native module. No ROM or game code is included.
+          Compilation, package and signature checks passed in the source build; device testing of V4 is pending. This is a prerelease.
+          EOF
+          gh release create "$TAG" --target "$SOURCE_SHA" --title "ALBS Touch V4 (0.0.7) – Android ARM64" --notes-file notes.md --prerelease albs-touch-v4-v0.0.7-arm64.apk SHA256SUMS.txt CERTIFICATE.txt
