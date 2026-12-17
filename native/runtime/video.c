@@ -2410,7 +2410,11 @@ static void bottom_draw(const Img *sb, uint32_t idx) {
 int video_frame(void) {
 #ifdef __ANDROID__
     extern void albw_android_touchpad_frame(void);
-    if(!g_input_none)albw_android_touchpad_frame();
+    extern void albw_android_touchpad_menu(int mode);
+    if(!g_input_none){
+        albw_android_touchpad_menu(albw_overlay_visible()?2:albw_world_in_play()?0:1);
+        albw_android_touchpad_frame();
+    }
 #endif
     test_pad_frame();
     {   /* PWR_TEST_STALL=<from s>,<every s>,<ms>: the main thread held that long now and then, from that run time on, as a

@@ -33,6 +33,11 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
     private final Key toggle;
     private boolean resumed, shown, autoHide, hiddenByPad, listening;
     private int size, opacity, inset, lift, travel, x, y;
+    // 0 gameplay, 1 guest menu/map, 2 port settings; default to passthrough until the engine reports gameplay.
+    private int menuMode=1;
+    private boolean menuControls=false;
+    private final float[] faceX=new float[4],faceY=new float[4];
+    private final int[] faceSize=new int[4];
     private float u, face, shoulderW, shoulderH, tinyW, tinyH, edge, raise;
 
     TouchPad(AlbwActivity a) {
@@ -42,6 +47,7 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
         inset=prefs.getInt("inset",3); lift=prefs.getInt("lift",0);
         travel=prefs.getInt("travel",100);
         shown=prefs.getBoolean("shown",true); autoHide=prefs.getBoolean("auto",true);
+        for(int i=0;i<4;i++){faceX[i]=prefs.getFloat("face_x_"+i,-1);faceY[i]=prefs.getFloat("face_y_"+i,-1);faceSize[i]=prefs.getInt("face_size_"+i,100);}
         input=(InputManager)a.getSystemService(Context.INPUT_SERVICE);
         setMotionEventSplittingEnabled(true); setClipChildren(false); setClipToPadding(false);
         setClickable(false); setFocusable(false);
@@ -55,7 +61,11 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
             new Key("FF",8),new Key("Spin",SPIN)};
         for(Key k:keys)addView(k);
         toggle=new Key("Pad",-3); addView(toggle);
-        toggle.setOnClickListener(v->{shown=!shown;prefs.edit().putBoolean("shown",shown).apply();refresh();});
+        toggle.setOnClickListener(v->{
+            if(menuMode!=0 && shown && !hiddenByPad)menuControls=!menuControls;
+            else {shown=!shown;prefs.edit().putBoolean("shown",shown).apply();}
+            refresh();
+        });
         toggle.setOnLongClickListener(v->{settings();return true;});
         refresh();
     }
@@ -72,9 +82,18 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
             if(d!=null&&!d.isVirtual()&&((d.getSources()&InputDevice.SOURCE_GAMEPAD)==InputDevice.SOURCE_GAMEPAD||
                (d.getSources()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK)){hiddenByPad=true;break;}
         }
-        clear();int v=active()?VISIBLE:GONE;stick.setVisibility(v);for(Key k:keys)k.setVisibility(v);
+        clear();
+        boolean playing=active()&&menuMode==0;
+        stick.setVisibility(playing?VISIBLE:GONE);
+        for(Key k:keys){
+            // Native menus get the touchscreen. Optional physical-style navigation can be exposed with Pad.
+            boolean nav=menuControls&&menuMode!=0&&(k.bit==0||k.bit==1||k.bit==6||k.bit==11||k.bit==12||k.bit==13||k.bit==14||k.bit==MENU||k.bit==4||k.bit==RT||k.bit==LT);
+            // Menu stays reachable even when the port overlay is open; no left-half intercept.
+            k.setVisibility(active()&&(playing||nav||k.bit==MENU)?VISIBLE:GONE);
+        }
         toggle.setVisibility(resumed?VISIBLE:GONE);requestLayout();invalidate();
     }
+    void setMenuMode(int mode){if(menuMode==mode)return;menuMode=mode;menuControls=false;refresh();}
     void focusLost(){clear();}
     void resumePad(){resumed=true;if(input!=null&&!listening){input.registerInputDeviceListener(this,ui);listening=true;}refresh();}
     void pausePad(){resumed=false;refresh();if(input!=null&&listening){input.unregisterInputDeviceListener(this);listening=false;}}
@@ -101,11 +120,78 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
         slider(l,"Stick travel (higher = less sensitive)",70,180,travel,v->travel=v);
         Switch sw=new Switch(activity);sw.setText("Hide with physical controller");sw.setChecked(autoHide);
         sw.setOnCheckedChangeListener((b,on)->{autoHide=on;prefs.edit().putBoolean("auto",on).apply();refresh();});l.addView(sw);
+        android.widget.Button edit=new android.widget.Button(activity);edit.setText("Edit A / B / X / Y layout");
+        l.addView(edit);edit.setOnClickListener(v->faceEditor());
         ScrollView scroll=new ScrollView(activity);scroll.addView(l);
         new AlertDialog.Builder(activity).setTitle("Touch gamepad").setView(scroll).setPositiveButton("Done",null)
-           .setNeutralButton("Reset",(d,w)->{size=100;opacity=48;inset=3;lift=0;travel=100;saveLayout();}).show();
+           .setNeutralButton("Reset",(d,w)->{size=100;opacity=48;inset=3;lift=0;travel=100;resetFace();saveLayout();}).show();
     }
     private void saveLayout(){prefs.edit().putInt("size",size).putInt("opacity",opacity).putInt("inset",inset).putInt("lift",lift).putInt("travel",travel).apply();requestLayout();stick.invalidate();for(Key k:keys)k.invalidate();toggle.invalidate();}
+    private void resetFace(){for(int i=0;i<4;i++){faceX[i]=faceY[i]=-1;faceSize[i]=100;}saveFace();}
+    private void saveFace(){
+        SharedPreferences.Editor e=prefs.edit();
+        for(int i=0;i<4;i++)e.putFloat("face_x_"+i,faceX[i]).putFloat("face_y_"+i,faceY[i]).putInt("face_size_"+i,faceSize[i]);
+        e.apply();requestLayout();
+    }
+    private float[] defaultFace(int i,int w,int h){
+        float unit=Math.min(h,w/1.65f), f=unit*.137f*size/100f,d=f*.82f;
+        float cx=w-unit*inset/100f-unit*.045f-f/2-d,cy=h-unit*lift/100f-unit*.065f-f/2-d;
+        return new float[]{(cx+(i==0?d:i==3?-d:0))/w,(cy+(i==1?d:i==2?-d:0))/h};
+    }
+    private float pos(int i,boolean horizontal,int w,int h){
+        float val=horizontal?faceX[i]:faceY[i];
+        return val<0?defaultFace(i,w,h)[horizontal?0:1]:val;
+    }
+    private void faceEditor(){
+        clear();
+        LinearLayout l=new LinearLayout(activity);l.setOrientation(LinearLayout.VERTICAL);
+        TextView hint=new TextView(activity);hint.setText("Tap a button to select it, drag to move it. Adjust its size below.");l.addView(hint);
+        final SeekBar scale=new SeekBar(activity);scale.setMax(120);
+        final TextView label=new TextView(activity);
+        final class Preview extends View{
+            final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);int selected=0;float dx,dy;boolean dragging,updating;
+            Preview(){super(TouchPad.this.activity);setClickable(true);}
+            float radius(int i){return Math.min(getHeight(),getWidth()/1.65f)*.137f*size/100f*faceSize[i]/200f;}
+            float cx(int i){float r=radius(i);return Math.max(r,Math.min(getWidth()-r,pos(i,true,getWidth(),getHeight())*getWidth()));}
+            float cy(int i){float r=radius(i);return Math.max(r,Math.min(getHeight()-r,pos(i,false,getWidth(),getHeight())*getHeight()));}
+            void select(int i){selected=i;updating=true;scale.setProgress(faceSize[i]-50);label.setText(keys[i].label+" size: "+faceSize[i]+"%");updating=false;invalidate();}
+            @Override protected void onDraw(Canvas c){
+                c.drawColor(0xff283a2e);
+                for(int i=0;i<4;i++){
+                    float r=radius(i),x=cx(i),y=cy(i);
+                    p.setStyle(Paint.Style.FILL);p.setColor(0xff353836);c.drawCircle(x,y,r,p);
+                    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(i==selected?3:1.5f);p.setColor(i==selected?0xffffd080:0xffaeb9af);c.drawCircle(x,y,r,p);
+                    p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(r);
+                    c.drawText(keys[i].label,x,y-(p.ascent()+p.descent())/2,p);
+                }
+            }
+            @Override public boolean onTouchEvent(MotionEvent e){
+                if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
+                    int best=-1;float dist=Float.MAX_VALUE;
+                    for(int i=0;i<4;i++){float d=(float)Math.hypot(e.getX()-cx(i),e.getY()-cy(i));if(d<=radius(i)+12&&d<dist){best=i;dist=d;}}
+                    if(best<0)return true;select(best);dx=e.getX()-cx(best);dy=e.getY()-cy(best);dragging=true;return true;
+                }
+                if(e.getActionMasked()==MotionEvent.ACTION_MOVE&&dragging){
+                    float r=radius(selected);
+                    faceX[selected]=Math.max(r,Math.min(getWidth()-r,e.getX()-dx))/getWidth();
+                    faceY[selected]=Math.max(r,Math.min(getHeight()-r,e.getY()-dy))/getHeight();
+                    saveFace();invalidate();return true;
+                }
+                if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL){dragging=false;saveFace();}
+                return true;
+            }
+        }
+        Preview preview=new Preview();int height=Math.max(100,Math.round(getHeight()*.49f));
+        l.addView(preview,new LinearLayout.LayoutParams(-1,height));l.addView(label);l.addView(scale);
+        scale.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onStartTrackingTouch(SeekBar s){}
+            public void onStopTrackingTouch(SeekBar s){saveFace();}
+            public void onProgressChanged(SeekBar s,int v,boolean user){if(user&&!preview.updating){faceSize[preview.selected]=v+50;label.setText(keys[preview.selected].label+" size: "+(v+50)+"%");saveFace();preview.invalidate();}}
+        });
+        preview.select(0);
+        new AlertDialog.Builder(activity).setTitle("Individual face buttons").setView(l).setPositiveButton("Done",(d,w)->saveFace())
+          .setNeutralButton("Reset",(d,w)->resetFace()).show();
+    }
     private void measureOne(View v,float w,float h){v.measure(MeasureSpec.makeMeasureSpec(Math.max(1,Math.round(w)),MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(Math.max(1,Math.round(h)),MeasureSpec.EXACTLY));}
     @Override protected void onMeasure(int ws,int hs){
         int w=MeasureSpec.getSize(ws),h=MeasureSpec.getSize(hs);setMeasuredDimension(w,h);
@@ -114,7 +200,7 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
         edge=u*inset/100f;raise=u*lift/100f;
         measureOne(stick,w/2f,h);
         for(int i=0;i<keys.length;i++){
-            if(i<4)measureOne(keys[i],face,face);
+            if(i<4)measureOne(keys[i],face*faceSize[i]/100f,face*faceSize[i]/100f);
             else if(i<6)measureOne(keys[i],shoulderW,shoulderH);
             else if(i>=11&&i<=14)measureOne(keys[i],u*.085f*size/100f,u*.085f*size/100f);
             else measureOne(keys[i],tinyW,tinyH);
@@ -131,7 +217,7 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
         // 3DS geometry: X north, A east, B south, Y west.
         // Moderate diamond low/right, with thumb-safe margins rather than the absolute corner.
         float d=face*.82f, right=w-edge-u*.045f-face/2-d,cy=h-raise-u*.065f-face/2-d;
-        place(keys[0],right+d,cy);place(keys[1],right,cy+d);place(keys[2],right,cy-d);place(keys[3],right-d,cy);
+        for(int i=0;i<4;i++)place(keys[i],pos(i,true,w,h)*w,pos(i,false,w,h)*h);
         float top=edge+shoulderH/2;
         place(keys[4],edge+shoulderW/2,top);place(keys[5],w-edge-shoulderW/2,top);
         float dc=edge+u*.125f,dy=h-raise-edge-u*.12f,dd=u*.087f*size/100f;
@@ -159,7 +245,7 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
             x=Math.round(dx*gain*32767);y=Math.round(dy*gain*32767);send();invalidate();
         }
         @Override public boolean onTouchEvent(MotionEvent e){
-            if(!active())return false;int a=e.getActionMasked(),i=e.getActionIndex();
+            if(!active()||menuMode!=0)return false;int a=e.getActionMasked(),i=e.getActionIndex();
             if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
                 if(pointer<0){pointer=e.getPointerId(i);ox=e.getX(i);oy=e.getY(i);dx=dy=0;x=y=0;send();invalidate();}return true;
             }

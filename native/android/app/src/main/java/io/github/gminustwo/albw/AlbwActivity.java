@@ -62,6 +62,9 @@ public class AlbwActivity extends SDLActivity {
         if(touchPad!=null)touchPad.resumePad();
     }
 
+    // Called on the engine thread; visibility and touch routing change on the Android UI thread.
+    public void touchPadMenuMode(int mode){runOnUiThread(()->{if(touchPad!=null)touchPad.setMenuMode(mode);});}
+
     @Override public void onWindowFocusChanged(boolean hasFocus){
         super.onWindowFocusChanged(hasFocus);
         if(!hasFocus&&touchPad!=null)touchPad.focusLost();

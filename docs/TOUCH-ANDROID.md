@@ -10,3 +10,7 @@ Android-only touch candidate. No guest code or ROM is included. Import the origi
 - No changes to the recompiler or AOT ABI. Preserve the existing module.json and libalbw_aot.so. Saves must be migrated separately if desired.
 
 Device test required: boot, move at various analog strengths, move+attack, move+shield, all buttons, opening map and settings, save/load, suspend/resume, controller connect/disconnect and no stuck input. The first APK is a candidate, not an on-device verified release.
+
+## V4: menu touch and individual controls
+
+Native frame classification disables the floating stick and hides gameplay controls during title, map, inventory and settings screens. Menu and Pad remain available; tap Pad while in a menu to expose navigation buttons, tap again for direct screen touch. Returning to gameplay restores the controls. Long-press Pad, then Edit A / B / X / Y layout: select and drag a button in the preview, set its individual size, and save. Positions use screen-relative coordinates and are persisted. The version code is increased, while the port version and AOT ABI remain 0.0.7. Device test and signing compatibility pending.

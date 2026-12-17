@@ -416,6 +416,18 @@ static void touch_hotkeys(unsigned before,unsigned after) {
         e.key.keysym.sym=key[i];e.key.keysym.scancode=SDL_GetScancodeFromKey(key[i]);SDL_PushEvent(&e);
     }
 }
+void albw_android_touchpad_menu(int mode) {
+    static int last=-1;
+    if(last==mode)return;
+    JNIEnv *env=(JNIEnv *)SDL_AndroidGetJNIEnv();
+    jobject activity=(jobject)SDL_AndroidGetActivity();
+    if(!env||!activity)return;
+    jclass cls=(*env)->GetObjectClass(env,activity);
+    jmethodID m=(*env)->GetMethodID(env,cls,"touchPadMenuMode","(I)V");
+    if(m){(*env)->CallVoidMethod(env,activity,m,mode);if(!jni_failed(env))last=mode;}
+    else jni_failed(env);
+    (*env)->DeleteLocalRef(env,cls);(*env)->DeleteLocalRef(env,activity);
+}
 void albw_android_touchpad_frame(void) {
 #if SDL_VERSION_ATLEAST(2,24,0)
     static SDL_Joystick *pad;
