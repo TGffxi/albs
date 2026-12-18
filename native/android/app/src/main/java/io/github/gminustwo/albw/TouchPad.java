@@ -23,6 +23,7 @@ import android.widget.TextView;
 /** Android-only controls. A split MotionEvent stream keeps stick and buttons independent. */
 final class TouchPad extends ViewGroup implements InputManager.InputDeviceListener {
     private static native void state(boolean active, int buttons, int x, int y);
+    private static native void menuClick();
     private static final int LT=24, RT=25, MENU=26, SAVE=27, LOAD=28, SPIN=-4;
     private final AlbwActivity activity;
     private final SharedPreferences prefs;
@@ -58,7 +59,10 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
             new Key("↑",11),new Key("↓",12),new Key("←",13),new Key("→",14),
             new Key("Touch",7),new Key("Q.Save",SAVE),new Key("Q.Load",LOAD),
             new Key("FF",8),new Key("Spin",SPIN)};
-        for(Key k:keys)addView(k);
+        for(Key k:keys){
+            addView(k);
+            if(k.bit==MENU)k.setOnClickListener(v->{if(menuAvailable())menuClick();});
+        }
         toggle=new Key("Pad",-3); addView(toggle);
         toggle.setOnClickListener(v->{
             shown=!shown;prefs.edit().putBoolean("shown",shown).apply();
@@ -69,8 +73,10 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
     }
     private boolean active(){return resumed&&shown&&!hiddenByPad;}
     private boolean controlsEnabled(){return active()&&!appMenuOpen;}
+    // The app menu must always have a touch escape, even if Pad is manually hidden.
+    private boolean menuAvailable(){return resumed&&(appMenuOpen||active());}
     private void send(){
-        int bits=0; for(Key k:keys)if(k.held)bits|=k.bit==SPIN?2:1<<k.bit;
+        int bits=0; for(Key k:keys)if(k.held&&k.bit!=MENU)bits|=k.bit==SPIN?2:1<<k.bit;
         state(active(),bits,x,y);
     }
     private void clear(){x=y=0;stick.reset();for(Key k:keys)k.reset();send();}
@@ -84,7 +90,7 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
         clear();
         boolean enabled=controlsEnabled();
         stick.setVisibility(enabled?VISIBLE:GONE);
-        for(Key k:keys)k.setVisibility(enabled?VISIBLE:GONE);
+        for(Key k:keys)k.setVisibility((k.bit==MENU?menuAvailable():enabled)?VISIBLE:GONE);
         toggle.setVisibility(resumed&&!appMenuOpen?VISIBLE:GONE);requestLayout();invalidate();
     }
     void setMenuMode(int mode){
@@ -92,11 +98,8 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
         if(appMenuOpen==open)return;
         appMenuOpen=open;refresh();
     }
-    @Override public boolean dispatchTouchEvent(MotionEvent e){
-        // No child (including the transparent half-screen stick) may capture app-menu taps.
-        if(appMenuOpen)return false;
-        return super.dispatchTouchEvent(e);
-    }
+    // In the app menu only the small Menu key is visible and hit-testable.
+    // The non-clickable parent and GONE stick let every other tap reach SDL.
     void focusLost(){clear();}
     void resumePad(){resumed=true;if(input!=null&&!listening){input.registerInputDeviceListener(this,ui);listening=true;}refresh();}
     void pausePad(){resumed=false;refresh();if(input!=null&&listening){input.unregisterInputDeviceListener(this);listening=false;}}
@@ -270,6 +273,7 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
         Key(String name,int b){super(TouchPad.this.activity);label=name;bit=b;setContentDescription(name);setClickable(true);}
         void reset(){ui.removeCallbacks(endSpin);pointer=-1;held=false;invalidate();}
         @Override public boolean onTouchEvent(MotionEvent e){
+            if(bit==MENU)return menuAvailable()&&super.onTouchEvent(e);
             if(appMenuOpen)return false;if(bit==-3)return super.onTouchEvent(e);if(!controlsEnabled())return false;
             int a=e.getActionMasked(),i=e.getActionIndex();
             if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
