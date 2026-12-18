@@ -33,9 +33,8 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
     private final Key toggle;
     private boolean resumed, shown, autoHide, hiddenByPad, listening;
     private int size, opacity, inset, lift, travel, x, y;
-    // 0 gameplay, 1 guest menu/map, 2 port settings; default to passthrough until the engine reports gameplay.
-    private int menuMode=1;
-    private boolean menuControls=false;
+    // Only the port's own overlay suspends touch controls. Guest menus are ordinary gameplay.
+    private boolean appMenuOpen=true;
     private final float[] faceX=new float[4],faceY=new float[4];
     private final int[] faceSize=new int[4];
     private float u, face, shoulderW, shoulderH, tinyW, tinyH, edge, raise;
@@ -62,14 +61,14 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
         for(Key k:keys)addView(k);
         toggle=new Key("Pad",-3); addView(toggle);
         toggle.setOnClickListener(v->{
-            if(menuMode!=0 && shown && !hiddenByPad)menuControls=!menuControls;
-            else {shown=!shown;prefs.edit().putBoolean("shown",shown).apply();}
+            shown=!shown;prefs.edit().putBoolean("shown",shown).apply();
             refresh();
         });
         toggle.setOnLongClickListener(v->{settings();return true;});
         refresh();
     }
     private boolean active(){return resumed&&shown&&!hiddenByPad;}
+    private boolean controlsEnabled(){return active()&&!appMenuOpen;}
     private void send(){
         int bits=0; for(Key k:keys)if(k.held)bits|=k.bit==SPIN?2:1<<k.bit;
         state(active(),bits,x,y);
@@ -83,17 +82,21 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
                (d.getSources()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK)){hiddenByPad=true;break;}
         }
         clear();
-        boolean playing=active()&&menuMode==0;
-        stick.setVisibility(playing?VISIBLE:GONE);
-        for(Key k:keys){
-            // Native menus get the touchscreen. Optional physical-style navigation can be exposed with Pad.
-            boolean nav=menuControls&&menuMode!=0&&(k.bit==0||k.bit==1||k.bit==6||k.bit==11||k.bit==12||k.bit==13||k.bit==14||k.bit==MENU||k.bit==4||k.bit==RT||k.bit==LT);
-            // Menu stays reachable even when the port overlay is open; no left-half intercept.
-            k.setVisibility(active()&&(playing||nav||k.bit==MENU)?VISIBLE:GONE);
-        }
-        toggle.setVisibility(resumed?VISIBLE:GONE);requestLayout();invalidate();
+        boolean enabled=controlsEnabled();
+        stick.setVisibility(enabled?VISIBLE:GONE);
+        for(Key k:keys)k.setVisibility(enabled?VISIBLE:GONE);
+        toggle.setVisibility(resumed&&!appMenuOpen?VISIBLE:GONE);requestLayout();invalidate();
     }
-    void setMenuMode(int mode){if(menuMode==mode)return;menuMode=mode;menuControls=false;refresh();}
+    void setMenuMode(int mode){
+        boolean open=mode==2;
+        if(appMenuOpen==open)return;
+        appMenuOpen=open;refresh();
+    }
+    @Override public boolean dispatchTouchEvent(MotionEvent e){
+        // No child (including the transparent half-screen stick) may capture app-menu taps.
+        if(appMenuOpen)return false;
+        return super.dispatchTouchEvent(e);
+    }
     void focusLost(){clear();}
     void resumePad(){resumed=true;if(input!=null&&!listening){input.registerInputDeviceListener(this,ui);listening=true;}refresh();}
     void pausePad(){resumed=false;refresh();if(input!=null&&listening){input.unregisterInputDeviceListener(this);listening=false;}}
@@ -245,7 +248,7 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
             x=Math.round(dx*gain*32767);y=Math.round(dy*gain*32767);send();invalidate();
         }
         @Override public boolean onTouchEvent(MotionEvent e){
-            if(!active()||menuMode!=0)return false;int a=e.getActionMasked(),i=e.getActionIndex();
+            if(!controlsEnabled())return false;int a=e.getActionMasked(),i=e.getActionIndex();
             if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
                 if(pointer<0){pointer=e.getPointerId(i);ox=e.getX(i);oy=e.getY(i);dx=dy=0;x=y=0;send();invalidate();}return true;
             }
@@ -267,7 +270,7 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
         Key(String name,int b){super(TouchPad.this.activity);label=name;bit=b;setContentDescription(name);setClickable(true);}
         void reset(){ui.removeCallbacks(endSpin);pointer=-1;held=false;invalidate();}
         @Override public boolean onTouchEvent(MotionEvent e){
-            if(bit==-3)return super.onTouchEvent(e);if(!active())return false;
+            if(appMenuOpen)return false;if(bit==-3)return super.onTouchEvent(e);if(!controlsEnabled())return false;
             int a=e.getActionMasked(),i=e.getActionIndex();
             if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
                 if(pointer<0){pointer=e.getPointerId(i);ui.removeCallbacks(endSpin);began=SystemClock.uptimeMillis();held=true;send();invalidate();}return true;

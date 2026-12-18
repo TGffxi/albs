@@ -1,10 +1,10 @@
-name: Android Touch APK
+name: Android Touch V5 APK and release
 on:
   workflow_dispatch:
   push:
     branches: [touch/v0.0.7]
 permissions:
-  contents: read
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -76,6 +76,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" | tee signer.txt
           actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' signer.txt)"
           [[ "$actual" == "$ALBW_EXPECTED_CERT_SHA256" ]]
+          [[ "$actual" == "f4d6ac5158f90cded8cea2d4af67668ccf207925af70a083a2e82e03d0fc3469" ]]
           [[ "$(grep -cE '^Signer #[0-9]+ certificate SHA-256 digest:' signer.txt)" == 1 ]]
           echo "Persistent signing certificate verified: $actual"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='io.github.gminustwo.albw.touch'"
@@ -83,13 +84,37 @@ jobs:
           unzip -Z1 "$apk" | grep -Fx lib/arm64-v8a/libSDL2.so
           if unzip -Z1 "$apk" | grep -E 'libalbw_aot\.so|module\.json$|\.3ds$'; then exit 1; fi
           mkdir -p dist
-          cp "$apk" dist/albs-touch-v4-v0.0.7-arm64.apk
+          cp "$apk" dist/albs-touch-v5-v0.0.7-arm64.apk
+          cp signer.txt dist/CERTIFICATE.txt
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: albs-touch-v4-v0.0.7-arm64
+          name: albs-touch-v5-v0.0.7-arm64
           path: dist/
           if-no-files-found: error
+      - name: Publish verified Touch V5 release
+        if: github.ref == 'refs/heads/touch/v0.0.7'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=touch-v5-0.0.7
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::Release already exists; refusing to overwrite."
+            exit 1
+          fi
+          cat > notes.md <<'EOF'
+          ALBS Touch V5 (upstream 0.0.7), Android ARM64.
+
+          - Touch controls remain available during gameplay and all guest menus, including Gear and Map.
+          - Only the port's own application overlay hides the touch controls and passes taps to the menu.
+          - Automatically restores the controls on closing the overlay, respecting manual Pad and physical controller preferences.
+          - Preserves V4 button positions, sizes, saves, application ID and signing certificate.
+          - No ROM or game code included; use your own existing game module.
+          - Build and signature checks passed; on-device regression testing pending.
+          EOF
+          gh release create "$tag" --target "$GITHUB_SHA" --title "ALBS Touch V5 (0.0.7) – Android ARM64" --notes-file notes.md dist/albs-touch-v5-v0.0.7-arm64.apk dist/SHA256SUMS.txt dist/CERTIFICATE.txt
       - name: Remove temporary signing material
         if: always()
         shell: bash

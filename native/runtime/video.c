@@ -2412,7 +2412,7 @@ int video_frame(void) {
     extern void albw_android_touchpad_frame(void);
     extern void albw_android_touchpad_menu(int mode);
     if(!g_input_none){
-        albw_android_touchpad_menu(albw_overlay_visible()?2:albw_world_in_play()?0:1);
+        albw_android_touchpad_menu(albw_overlay_visible()?2:0);
         albw_android_touchpad_frame();
     }
 #endif
