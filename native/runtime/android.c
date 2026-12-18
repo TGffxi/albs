@@ -416,6 +416,12 @@ static void touch_hotkeys(unsigned before,unsigned after) {
         e.key.keysym.sym=key[i];e.key.keysym.scancode=SDL_GetScancodeFromKey(key[i]);SDL_PushEvent(&e);
     }
 }
+JNIEXPORT void JNICALL Java_io_github_gminustwo_albw_TouchPad_menuClick(JNIEnv *env,jclass cls) {
+    (void)env;(void)cls;
+    /* A completed Menu tap is the existing F1 hotkey, independent of the virtual gamepad. */
+    touch_hotkeys(0,1u<<26);
+    touch_hotkeys(1u<<26,0);
+}
 void albw_android_touchpad_menu(int mode) {
     static int last=-1;
     if(last==mode)return;
