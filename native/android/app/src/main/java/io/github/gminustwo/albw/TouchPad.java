@@ -24,7 +24,8 @@ import android.widget.TextView;
 final class TouchPad extends ViewGroup implements InputManager.InputDeviceListener {
     private static native void state(boolean active, int buttons, int x, int y);
     private static native void menuClick();
-    private static final int LT=24, RT=25, MENU=26, SAVE=27, LOAD=28, SPIN=-4;
+    private static native void bellClick();
+    private static final int LT=24, RT=25, MENU=26, SAVE=27, LOAD=28, BELL=29, SPIN=-4;
     private final AlbwActivity activity;
     private final SharedPreferences prefs;
     private final InputManager input;
@@ -58,10 +59,11 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
             new Key("Map",4),new Key("Start",6),new Key("Menu",MENU),
             new Key("↑",11),new Key("↓",12),new Key("←",13),new Key("→",14),
             new Key("Touch",7),new Key("Q.Save",SAVE),new Key("Q.Load",LOAD),
-            new Key("FF",8),new Key("Spin",SPIN)};
+            new Key("FF",8),new Key("Spin",SPIN),new Key("Bell",BELL)};
         for(Key k:keys){
             addView(k);
             if(k.bit==MENU)k.setOnClickListener(v->{if(menuAvailable())menuClick();});
+            if(k.bit==BELL)k.setOnClickListener(v->{if(controlsEnabled())bellClick();});
         }
         toggle=new Key("Pad",-3); addView(toggle);
         toggle.setOnClickListener(v->{
@@ -76,7 +78,7 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
     // The app menu must always have a touch escape, even if Pad is manually hidden.
     private boolean menuAvailable(){return resumed&&(appMenuOpen||active());}
     private void send(){
-        int bits=0; for(Key k:keys)if(k.held&&k.bit!=MENU)bits|=k.bit==SPIN?2:1<<k.bit;
+        int bits=0; for(Key k:keys)if(k.held&&k.bit!=MENU&&k.bit!=BELL)bits|=k.bit==SPIN?2:1<<k.bit;
         state(active(),bits,x,y);
     }
     private void clear(){x=y=0;stick.reset();for(Key k:keys)k.reset();send();}
@@ -234,6 +236,7 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
         place(keys[16],mid-2*gap,bot);place(keys[17],mid-gap,bot);place(keys[18],mid,bot);
         place(keys[7],mid+gap,bot);place(keys[9],mid+2*gap,bot);
         place(keys[19],right,cy-d-face/2-tinyH*.72f);
+        place(keys[20],mid-2*gap,top+shoulderH/2+tinyH/2+u*.012f);
     }
     private int alpha(){return Math.round(opacity*2.55f);}
     private void fill(Paint p,boolean down){p.setStyle(Paint.Style.FILL);p.setColor(Color.argb(Math.min(255,alpha()+(down?70:0)),28,29,30));}
@@ -274,6 +277,7 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
         void reset(){ui.removeCallbacks(endSpin);pointer=-1;held=false;invalidate();}
         @Override public boolean onTouchEvent(MotionEvent e){
             if(bit==MENU)return menuAvailable()&&super.onTouchEvent(e);
+            if(bit==BELL)return controlsEnabled()&&super.onTouchEvent(e);
             if(appMenuOpen)return false;if(bit==-3)return super.onTouchEvent(e);if(!controlsEnabled())return false;
             int a=e.getActionMasked(),i=e.getActionIndex();
             if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){

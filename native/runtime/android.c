@@ -422,6 +422,12 @@ JNIEXPORT void JNICALL Java_io_github_gminustwo_albw_TouchPad_menuClick(JNIEnv *
     touch_hotkeys(0,1u<<26);
     touch_hotkeys(1u<<26,0);
 }
+/* Request the game's own Bell touch on the emulation thread, not the Java UI thread. */
+extern void albw_android_bell_request(void);
+JNIEXPORT void JNICALL Java_io_github_gminustwo_albw_TouchPad_bellClick(JNIEnv *env,jclass cls) {
+    (void)env;(void)cls;
+    albw_android_bell_request();
+}
 void albw_android_touchpad_menu(int mode) {
     static int last=-1;
     if(last==mode)return;

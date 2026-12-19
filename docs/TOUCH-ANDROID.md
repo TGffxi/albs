@@ -14,3 +14,7 @@ Device test required: boot, move at various analog strengths, move+attack, move+
 ## V4: menu touch and individual controls
 
 Native frame classification disables the floating stick and hides gameplay controls during title, map, inventory and settings screens. Menu and Pad remain available; tap Pad while in a menu to expose navigation buttons, tap again for direct screen touch. Returning to gameplay restores the controls. Long-press Pad, then Edit A / B / X / Y layout: select and drag a button in the preview, set its individual size, and save. Positions use screen-relative coordinates and are persisted. The version code is increased, while the port version and AOT ABI remain 0.0.7. Device test and signing compatibility pending.
+
+## Touch V8 — Bell shortcut
+
+The Bell button below Map requests Irene's original bell touch at guest coordinates (29, 227) and opens the map presentation if needed. It is ignored when the bell is unavailable, the game is dimmed, a warp map is already open, or the app overlay is open. The existing map pointer, A/Touch, B and game controls handle destination selection and cancellation. The shortcut is Android-only; existing button positions, preferences, package ID and signing are unchanged. Device testing pending.

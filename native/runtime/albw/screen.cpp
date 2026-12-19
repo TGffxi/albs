@@ -1224,7 +1224,18 @@ constexpr uint32_t kDpad = 0xF0u, kCircle = 0xF0000000u;
 // the game and Back is let go there at once, so ZL came up alone and pulled the map up after each quick save
 // (2026-12-11, the user's log): the combo makes Back's press a chord.
 std::atomic<bool> zl_chord_note{false};
+#ifdef __ANDROID__
+std::atomic<double> bell_requested_at{-1.0};
+bool AndroidBellAvailable() {
+    if (bell_row.load(std::memory_order_relaxed)) return true;
+    std::lock_guard<std::mutex> g(keys_lock);
+    return HasKey(kBell);
 }
+#endif
+}
+#ifdef __ANDROID__
+extern "C" void albw_android_bell_request(void) { bell_requested_at.store(Seconds()); }
+#endif
 extern "C" void albw_pad_combo_fired(void) { zl_chord_note = true; }
 extern "C" int albw_footer_input(uint32_t*, uint32_t, int*, int*, int*, int*, int*) { return 0; }
 extern "C" int albw_injected_touch(uint32_t* buttons, int* x, int* y) {
@@ -1288,6 +1299,21 @@ extern "C" int albw_injected_touch(uint32_t* buttons, int* x, int* y) {
         std::fprintf(stderr, "[input] the touch screen's Gear (the Gear control: LT)\n");
     }
     gear_was = gear;
+#ifdef __ANDROID__
+    // A dedicated Android Bell key uses the original guest touch target, even
+    // when the map is hidden. Keep the warp map visible until the game closes it.
+    const double bell_at = bell_requested_at.exchange(-1.0);
+    if (bell_at >= 0.0 && now - bell_at <= 0.5 &&
+        kind == FramePlay && !original && !settings && !Dimmed() &&
+        !WarpMap() && AndroidBellAvailable()) {
+        shown = true;
+        map_panel = true;
+        tap_x = static_cast<int>(kBellFromX);
+        tap_y = static_cast<int>(kBellFromY);
+        tap_until = now + 0.12;
+        std::fprintf(stderr, "[input] the touch screen's Bell (Android)\n");
+    }
+#endif
     // a cutscene's Skip button up (SkipShown): A or Start touches it (2026-12-09, the user: Start or A goes straight on)
     static bool skip_keys_was = true;
     const bool skip_keys = (b & (kA | kStart)) != 0;
