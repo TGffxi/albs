@@ -1235,12 +1235,13 @@ bool AndroidBellAvailable() {
 }
 #ifdef __ANDROID__
 extern "C" void albw_android_bell_request(void) { bell_requested_at.store(Seconds()); }
+extern "C" int albw_android_raw_screen(void);
 #endif
 extern "C" void albw_pad_combo_fired(void) { zl_chord_note = true; }
 extern "C" int albw_footer_input(uint32_t*, uint32_t, int*, int*, int*, int*, int*) { return 0; }
 extern "C" int albw_injected_touch(uint32_t* buttons, int* x, int* y) {
     static bool zl_was = true, b_was = true, b_held, zl_chord, gear_was = true;
-    static double last = 0.0;
+    static double last = 0.0, tap_until;
     const double now = Seconds();
     const double dt = last > 0.0 ? std::clamp(now - last, 0.0, 0.05) : 0.0;
     last = now;
@@ -1249,6 +1250,15 @@ extern "C" int albw_injected_touch(uint32_t* buttons, int* x, int* y) {
     *buttons &= ~(kZL | kZR | kGear);   // (the game, made for the 3DS of 2011, has no ZL or ZR; Gear is the port's)
     const Frame kind = FrameKind();
     const bool original = P::original.load(std::memory_order_relaxed), settings = albw_overlay_visible() != 0;
+#ifdef __ANDROID__
+    if(albw_android_raw_screen() && !settings){
+        // Original guest touchscreen takes over: do not inject the port's shortcuts/pointer.
+        map_panel=false;pointer_down=false;tap_until=0.0;
+        zl_was=zl;b_was=back;gear_was=gear;b_held=false;zl_chord=true;
+        bell_requested_at.store(-1.0);zl_chord_note.store(false);
+        return 0;
+    }
+#endif
     // ZL (the pad's Back) acts as it is let go, unless another button came with it: Back + RB and Back + LB save and load
     // states, Back + Start opens the settings, and none of them pulls the map up
     if (zl && !zl_was) zl_chord = false;
@@ -1287,7 +1297,6 @@ extern "C" int albw_injected_touch(uint32_t* buttons, int* x, int* y) {
     // Gear (the pad's LT, the keyboard's N) in play: a touch on the touch screen's Gear button. Not with the map up, nor
     // the game's Select (RT: its Items screen): there the triggers leave the map alone, LB and RB touch Gear and Items
     // (2026-12-11, the user: "when on the map screen disable the ability to use L2/R2 to switch to the other menus")
-    static double tap_until;
     static int tap_x, tap_y;
     const bool map_up = shown && kind == FramePlay && !original && !settings;
     if (map_up) *buttons &= ~kSelect;
@@ -1393,6 +1402,9 @@ extern "C" int albw_injected_touch(uint32_t* buttons, int* x, int* y) {
 // input.c: the right stick is the pointer's (1: over a menu), the sticks both are (2: the touch screen pulled up), or
 // neither (0)
 extern "C" int albw_pointer_stick(void) {
+#ifdef __ANDROID__
+    if(albw_android_raw_screen())return 0;
+#endif
     if (!OverlayShown() || P::original.load(std::memory_order_relaxed) || albw_overlay_visible()) return 0;
     return MapPanelShown() ? 2 : 1;
 }

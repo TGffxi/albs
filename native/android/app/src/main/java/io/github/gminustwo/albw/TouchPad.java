@@ -25,7 +25,8 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
     private static native void state(boolean active, int buttons, int x, int y);
     private static native void menuClick();
     private static native void bellClick();
-    private static final int LT=24, RT=25, MENU=26, SAVE=27, LOAD=28, BELL=29, SPIN=-4;
+    private static native void rawScreen(boolean on);
+    private static final int LT=24, RT=25, MENU=26, SAVE=27, LOAD=28, MORE=29, SPIN=-4;
     private final AlbwActivity activity;
     private final SharedPreferences prefs;
     private final InputManager input;
@@ -36,7 +37,7 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
     private boolean resumed, shown, autoHide, hiddenByPad, listening;
     private int size, opacity, inset, lift, travel, x, y;
     // Only the port's own overlay suspends touch controls. Guest menus are ordinary gameplay.
-    private boolean appMenuOpen=true;
+    private boolean appMenuOpen=true, rawOpen=false;
     private final float[] faceX=new float[4],faceY=new float[4];
     private final int[] faceSize=new int[4];
     private float u, face, shoulderW, shoulderH, tinyW, tinyH, edge, raise;
@@ -59,11 +60,11 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
             new Key("Map",4),new Key("Start",6),new Key("Menu",MENU),
             new Key("↑",11),new Key("↓",12),new Key("←",13),new Key("→",14),
             new Key("Touch",7),new Key("Q.Save",SAVE),new Key("Q.Load",LOAD),
-            new Key("FF",8),new Key("Spin",SPIN),new Key("Bell",BELL),new Key("Boots",9)};
+            new Key("FF",8),new Key("Spin",SPIN),new Key("More",MORE),new Key("Boots",9)};
         for(Key k:keys){
             addView(k);
             if(k.bit==MENU)k.setOnClickListener(v->{if(menuAvailable())menuClick();});
-            if(k.bit==BELL)k.setOnClickListener(v->{if(controlsEnabled())bellClick();});
+            if(k.bit==MORE)k.setOnClickListener(v->{if(rawOpen)setRaw(false);else if(controlsEnabled())moreMenu(k);});
         }
         toggle=new Key("Pad",-3); addView(toggle);
         toggle.setOnClickListener(v->{
@@ -74,14 +75,35 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
         refresh();
     }
     private boolean active(){return resumed&&shown&&!hiddenByPad;}
-    private boolean controlsEnabled(){return active()&&!appMenuOpen;}
+    private boolean controlsEnabled(){return active()&&!appMenuOpen&&!rawOpen;}
     // The app menu must always have a touch escape, even if Pad is manually hidden.
     private boolean menuAvailable(){return resumed&&(appMenuOpen||active());}
     private void send(){
-        int bits=0; for(Key k:keys)if(k.held&&k.bit!=MENU&&k.bit!=BELL)bits|=k.bit==SPIN?2:1<<k.bit;
+        int bits=0; for(Key k:keys)if(k.held&&k.bit!=MENU&&k.bit!=MORE)bits|=k.bit==SPIN?2:1<<k.bit;
         state(active(),bits,x,y);
     }
     private void clear(){x=y=0;stick.reset();for(Key k:keys)k.reset();send();}
+    private void setRaw(boolean on){
+        if(on&&!controlsEnabled())return;
+        if(rawOpen==on)return;
+        rawOpen=on;rawScreen(on);
+        keys[20].setContentDescription(on?"Close second screen":"More second-screen functions");
+        refresh();
+    }
+    private void moreMenu(View anchor){
+        clear();
+        android.widget.PopupMenu popup=new android.widget.PopupMenu(activity,anchor);
+        popup.getMenu().add(0,1,0,"Original 2nd screen – all functions");
+        popup.getMenu().add(0,2,1,"Bell – fast travel");
+        popup.getMenu().add(0,3,2,"Map / Maiamai / pins / zoom");
+        popup.setOnMenuItemClickListener(item->{
+            if(!controlsEnabled())return false;
+            if(item.getItemId()==2)bellClick();
+            else setRaw(true);
+            return true;
+        });
+        popup.show();
+    }
     private void refresh(){
         hiddenByPad=false;
         if(autoHide)for(int id:InputDevice.getDeviceIds()){
@@ -89,11 +111,12 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
             if(d!=null&&!d.isVirtual()&&((d.getSources()&InputDevice.SOURCE_GAMEPAD)==InputDevice.SOURCE_GAMEPAD||
                (d.getSources()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK)){hiddenByPad=true;break;}
         }
+        if(rawOpen&&(!active()||appMenuOpen)){rawOpen=false;rawScreen(false);keys[20].setContentDescription("More second-screen functions");}
         clear();
         boolean enabled=controlsEnabled();
         stick.setVisibility(enabled?VISIBLE:GONE);
-        for(Key k:keys)k.setVisibility((k.bit==MENU?menuAvailable():enabled)?VISIBLE:GONE);
-        toggle.setVisibility(resumed&&!appMenuOpen?VISIBLE:GONE);requestLayout();invalidate();
+        for(Key k:keys)k.setVisibility((rawOpen?k.bit==MORE:(k.bit==MENU?menuAvailable():enabled))?VISIBLE:GONE);
+        toggle.setVisibility(resumed&&!appMenuOpen&&!rawOpen?VISIBLE:GONE);requestLayout();invalidate();
     }
     void setMenuMode(int mode){
         boolean open=mode==2;
@@ -211,6 +234,7 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
             if(i<4)measureOne(keys[i],face*faceSize[i]/100f,face*faceSize[i]/100f);
             else if(i<6)measureOne(keys[i],shoulderW,shoulderH);
             else if(i>=11&&i<=14)measureOne(keys[i],u*.085f*size/100f,u*.085f*size/100f);
+            else if(i==20&&rawOpen)measureOne(keys[i],Math.max(tinyW,w*.16f),h*.085f);
             else if(i==21)measureOne(keys[i],tinyW*1.10f,face*.72f);
             else measureOne(keys[i],tinyW,tinyH);
         }
@@ -237,7 +261,8 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
         place(keys[16],mid-2*gap,bot);place(keys[17],mid-gap,bot);place(keys[18],mid,bot);
         place(keys[7],mid+gap,bot);place(keys[9],mid+2*gap,bot);
         place(keys[19],right,cy-d-face/2-tinyH*.72f);
-        place(keys[20],mid-2*gap,top+shoulderH/2+tinyH/2+u*.012f);
+        if(rawOpen)place(keys[20],mid,h*.052f);
+        else place(keys[20],mid-2*gap,top+shoulderH/2+tinyH/2+u*.012f);
         placeBoots(w,h);
     }
     // Boots is a second LB, with the same held/released state as L.
@@ -312,7 +337,7 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
         void reset(){ui.removeCallbacks(endSpin);pointer=-1;held=false;invalidate();}
         @Override public boolean onTouchEvent(MotionEvent e){
             if(bit==MENU)return menuAvailable()&&super.onTouchEvent(e);
-            if(bit==BELL)return controlsEnabled()&&super.onTouchEvent(e);
+            if(bit==MORE)return (rawOpen||controlsEnabled())&&super.onTouchEvent(e);
             if(appMenuOpen)return false;if(bit==-3)return super.onTouchEvent(e);if(!controlsEnabled())return false;
             int a=e.getActionMasked(),i=e.getActionIndex();
             if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
@@ -331,8 +356,9 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
             if(round)c.drawCircle(cx,cy,Math.min(cx,cy)-2,p);else c.drawRoundRect(2,2,w-2,h-2,h*.33f,h*.33f,p);
             outline(p,h);if(round)c.drawCircle(cx,cy,Math.min(cx,cy)-2,p);else c.drawRoundRect(2,2,w-2,h-2,h*.33f,h*.33f,p);
             p.setStyle(Paint.Style.FILL);p.setColor(Color.argb(Math.min(255,alpha()+120),250,247,240));
-            p.setTextAlign(Paint.Align.CENTER);p.setTextSize(Math.min(h*(round?.54f:.48f),w/(Math.max(1,label.length())*.62f+1)));
-            c.drawText(label,cx,cy-(p.ascent()+p.descent())/2,p);
+            String caption=bit==MORE&&rawOpen?"Close 2nd screen":label;
+            p.setTextAlign(Paint.Align.CENTER);p.setTextSize(Math.min(h*(round?.54f:.48f),w/(Math.max(1,caption.length())*.62f+1)));
+            c.drawText(caption,cx,cy-(p.ascent()+p.descent())/2,p);
         }
     }
 }

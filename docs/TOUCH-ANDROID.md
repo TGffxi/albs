@@ -22,3 +22,7 @@ The Bell button below Map requests Irene's original bell touch at guest coordina
 ## Touch V9 — Pegasus Boots
 
 A separate Boots button near the face buttons mirrors LB (SDL left shoulder, bit 9), including holding to charge/run. It follows the customized face-button layout, preferring the left of Y and avoiding existing controls where space permits. The original L remains usable; both controls share the same OR-combined held state. Bell and all previous touch behavior are retained. Device testing pending.
+
+## Touch V10 — expandable second-screen functions
+
+More replaces the standalone Bell button. Its popup offers the original second screen, Bell fast travel, and map/Maiamai access via the original guest touchscreen (not an invented coordinate shortcut). The temporary bottom-only view reserves a top strip for Close, retains the complete 320×240 guest screen and accepts actual touches; gameplay controls are hidden until closed. No persistent video settings are changed. Returning to gameplay restores the previous controls. Boots remains beside the face buttons. Device testing pending, in particular rendering and touch routing of all guest screen functions.

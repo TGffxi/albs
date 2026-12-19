@@ -344,6 +344,10 @@ static int debug_layout(void) {   /* the two-screen layouts: in 3DS mode (albw/s
     return on || albw_original();
 }
 static int effective_layout(void) {
+#ifdef __ANDROID__
+    extern int albw_android_raw_screen(void);
+    if (albw_android_raw_screen() && !albw_overlay_visible()) return L_BOTTOM;
+#endif
     if (!debug_layout()) return L_SINGLE;
     if (bottom_live || bottom_leased) return L_TOP;
     return opt_layout == L_AUTO ? (auto_state ? opt_auto_gameplay : L_STACKED) : opt_layout;
@@ -358,6 +362,17 @@ int video_bottom_shown(void) {
 
 /* the layout's canvas in 3DS pixels, scaled into the window by the aspect mode */
 static void layout_rects(int ww, int wh, Rect *top, Rect *bot) {
+#ifdef __ANDROID__
+    extern int albw_android_raw_screen(void);
+    if (albw_android_raw_screen() && !albw_overlay_visible()) {
+        /* Reserve a strip for the Android Close button, keep the full 4:3 guest touchscreen. */
+        float bar=wh*.115f, avail=wh-bar;
+        float scale=fminf((float)ww/BOT_W,avail/SCR_H);
+        *top=(Rect){0,0,0,0,0};
+        *bot=(Rect){(ww-BOT_W*scale)/2.f,bar+(avail-SCR_H*scale)/2.f,BOT_W*scale,SCR_H*scale,1};
+        return;
+    }
+#endif
     if (effective_layout() == L_SINGLE) {   /* Samus Returns' 16:9 view; the bottom screen is a panel there only in menus */
         float t[4], p[4]; albw_single_layout((float)ww, (float)wh, t, p);
         *top = (Rect){ t[0], t[1], t[2], t[3], 1 };
@@ -2414,6 +2429,16 @@ int video_frame(void) {
 #ifdef __ANDROID__
     extern void albw_android_touchpad_frame(void);
     extern void albw_android_touchpad_menu(int mode);
+    extern int albw_android_raw_screen(void);
+    static int raw_was;
+    const int raw_now=albw_android_raw_screen() && !albw_overlay_visible();
+    if(raw_now!=raw_was){
+        input_touch(0,-1,-1);
+        mouse.fire=mouse.aim=0;
+        input_mouse(0,0,0,0);
+        albw_set_single(effective_layout()==L_SINGLE);
+        raw_was=raw_now;
+    }
     if(!g_input_none){
         albw_android_touchpad_menu(albw_overlay_visible()?2:0);
         albw_android_touchpad_frame();
@@ -2607,6 +2632,16 @@ int video_frame(void) {
             int mx = e.type == SDL_MOUSEMOTION ? e.motion.x : e.button.x, my = e.type == SDL_MOUSEMOTION ? e.motion.y : e.button.y;
             int inside = rb.on && rb.w >= 1 && rb.h >= 1 && mx >= rb.x && mx < rb.x + rb.w && my >= rb.y && my < rb.y + rb.h;
             mouse.x = (float)mx; mouse.y = (float)my;
+#ifdef __ANDROID__
+            if(raw_now){
+                /* Only the actual touchscreen rectangle accepts input, never a game-world click. */
+                if(e.type!=SDL_MOUSEMOTION || down){
+                    if(inside && down)input_touch(1,(int)((mx-rb.x)*BOT_W/rb.w),(int)((my-rb.y)*SCR_H/rb.h));
+                    else input_touch(0,-1,-1);
+                }
+                break;
+            }
+#endif
             if (e.type == SDL_MOUSEMOTION && mouse.aim) mouse.cam += (float)e.motion.xrel;   /* the camera (mouse_frame) */
             if (e.type != SDL_MOUSEMOTION) {   /* in play: the left button shoots (not on the bottom screen), the right one aims */
                 int dn = e.type == SDL_MOUSEBUTTONDOWN, play = albw_world_in_play();

@@ -393,6 +393,12 @@ static pthread_mutex_t touch_lock=PTHREAD_MUTEX_INITIALIZER;
 static AlbwTouchState touch_queue[128];
 static unsigned touch_head,touch_count;
 static int touch_active;
+static SDL_atomic_t touch_raw_screen;
+int albw_android_raw_screen(void) { return SDL_AtomicGet(&touch_raw_screen); }
+JNIEXPORT void JNICALL Java_io_github_gminustwo_albw_TouchPad_rawScreen(JNIEnv *env,jclass cls,jboolean on) {
+    (void)env;(void)cls;
+    SDL_AtomicSet(&touch_raw_screen,on?1:0);
+}
 JNIEXPORT void JNICALL Java_io_github_gminustwo_albw_TouchPad_state(JNIEnv *env,jclass cls,jboolean active,jint buttons,jint x,jint y) {
     (void)env;(void)cls;
     pthread_mutex_lock(&touch_lock);
