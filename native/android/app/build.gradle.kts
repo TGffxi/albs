@@ -34,8 +34,8 @@ android {
         applicationId = "io.github.gminustwo.albw.touch"
         minSdk = 29
         targetSdk = 35
-        versionCode = albwVersionCode + 5
-        versionName = "$albwVersion-touch-v8"
+        versionCode = albwVersionCode + 6
+        versionName = "$albwVersion-touch-v9"
         ndk {
             abiFilters += listOf("arm64-v8a")   // the native code is built for it (build_module.py --target android-arm64)
         }

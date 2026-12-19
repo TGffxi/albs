@@ -59,7 +59,7 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
             new Key("Map",4),new Key("Start",6),new Key("Menu",MENU),
             new Key("↑",11),new Key("↓",12),new Key("←",13),new Key("→",14),
             new Key("Touch",7),new Key("Q.Save",SAVE),new Key("Q.Load",LOAD),
-            new Key("FF",8),new Key("Spin",SPIN),new Key("Bell",BELL)};
+            new Key("FF",8),new Key("Spin",SPIN),new Key("Bell",BELL),new Key("Boots",9)};
         for(Key k:keys){
             addView(k);
             if(k.bit==MENU)k.setOnClickListener(v->{if(menuAvailable())menuClick();});
@@ -211,6 +211,7 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
             if(i<4)measureOne(keys[i],face*faceSize[i]/100f,face*faceSize[i]/100f);
             else if(i<6)measureOne(keys[i],shoulderW,shoulderH);
             else if(i>=11&&i<=14)measureOne(keys[i],u*.085f*size/100f,u*.085f*size/100f);
+            else if(i==21)measureOne(keys[i],tinyW*1.10f,face*.72f);
             else measureOne(keys[i],tinyW,tinyH);
         }
         measureOne(toggle,tinyW,tinyH);
@@ -237,6 +238,40 @@ final class TouchPad extends ViewGroup implements InputManager.InputDeviceListen
         place(keys[7],mid+gap,bot);place(keys[9],mid+2*gap,bot);
         place(keys[19],right,cy-d-face/2-tinyH*.72f);
         place(keys[20],mid-2*gap,top+shoulderH/2+tinyH/2+u*.012f);
+        placeBoots(w,h);
+    }
+    // Boots is a second LB, with the same held/released state as L.
+    // Prefer immediately left of Y, follow the customized face layout,
+    // and avoid covering existing controls.
+    private void placeBoots(int w,int h){
+        Key boot=keys[21], yKey=keys[3], xKey=keys[2], aKey=keys[0], bKey=keys[1];
+        float hw=boot.getMeasuredWidth()/2f,hh=boot.getMeasuredHeight()/2f;
+        float gap=Math.max(4,u*.018f);
+        float yx=(yKey.getLeft()+yKey.getRight())/2f, yy=(yKey.getTop()+yKey.getBottom())/2f;
+        float[][] choices={
+            {yKey.getLeft()-hw-gap,yy},
+            {yKey.getLeft()-hw-gap,yKey.getTop()-hh-gap},
+            {(xKey.getLeft()+xKey.getRight())/2f,xKey.getTop()-hh-gap},
+            {xKey.getLeft()-hw-gap,(xKey.getTop()+xKey.getBottom())/2f},
+            {aKey.getRight()+hw+gap,(aKey.getTop()+aKey.getBottom())/2f},
+            {(bKey.getLeft()+bKey.getRight())/2f,bKey.getBottom()+hh+gap},
+            {yKey.getLeft()-hw-gap,yKey.getBottom()+hh+gap}
+        };
+        for(float[] p:choices)if(bootsFree(p[0],p[1],hw,hh,w,h)){place(boot,p[0],p[1]);return;}
+        float best=Float.MAX_VALUE,bx=0,by=0,step=Math.max(4,u*.025f);
+        for(float cy=hh;cy<=h-hh;cy+=step)for(float cx=hw;cx<=w-hw;cx+=step){
+            float dist=(cx-yx)*(cx-yx)+(cy-yy)*(cy-yy);
+            if(dist<best&&bootsFree(cx,cy,hw,hh,w,h)){best=dist;bx=cx;by=cy;}
+        }
+        if(best<Float.MAX_VALUE)place(boot,bx,by);else place(boot,choices[0][0],choices[0][1]);
+    }
+    private boolean bootsFree(float cx,float cy,float hw,float hh,int w,int h){
+        if(cx-hw<0||cy-hh<0||cx+hw>w||cy+hh>h)return false;
+        for(int i=0;i<21;i++)if(overlaps(keys[i],cx,cy,hw,hh))return false;
+        return !overlaps(toggle,cx,cy,hw,hh);
+    }
+    private boolean overlaps(View v,float cx,float cy,float hw,float hh){
+        return cx-hw<v.getRight()+1&&cx+hw>v.getLeft()-1&&cy-hh<v.getBottom()+1&&cy+hh>v.getTop()-1;
     }
     private int alpha(){return Math.round(opacity*2.55f);}
     private void fill(Paint p,boolean down){p.setStyle(Paint.Style.FILL);p.setColor(Color.argb(Math.min(255,alpha()+(down?70:0)),28,29,30));}

@@ -18,3 +18,7 @@ Native frame classification disables the floating stick and hides gameplay contr
 ## Touch V8 — Bell shortcut
 
 The Bell button below Map requests Irene's original bell touch at guest coordinates (29, 227) and opens the map presentation if needed. It is ignored when the bell is unavailable, the game is dimmed, a warp map is already open, or the app overlay is open. The existing map pointer, A/Touch, B and game controls handle destination selection and cancellation. The shortcut is Android-only; existing button positions, preferences, package ID and signing are unchanged. Device testing pending.
+
+## Touch V9 — Pegasus Boots
+
+A separate Boots button near the face buttons mirrors LB (SDL left shoulder, bit 9), including holding to charge/run. It follows the customized face-button layout, preferring the left of Y and avoiding existing controls where space permits. The original L remains usable; both controls share the same OR-combined held state. Bell and all previous touch behavior are retained. Device testing pending.
