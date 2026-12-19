@@ -110,7 +110,9 @@ constexpr uint32_t kPlayKeys[] = {0x3625a3c8, 0x03059b48, 0x063ed1f0, 0x4fe11039
 constexpr uint32_t kDungeonMap = 0xeafc8b52;
 // The title's: its backdrop and "Press A" in the game's font (the text alone shown in the view, below the logo: the
 // title's prompt, below)
-constexpr uint32_t kTitleBackdrop = 0xe23c07a2, kFont = 0x7a9729cc;
+constexpr uint32_t kTitleBackdrop = 0xe23c07a2, kFont = 0x7a9729cc, kFontJapan = 0xda019ec5, kFurigana = 0x95a18b9a;
+// (the Japanese game's font is a sheet of its own, and the small kana over its kanji another)
+constexpr bool IsFont(uint32_t key) { return key == kFont || key == kFontJapan || key == kFurigana; }
 // The story told in paintings (the title left alone, Demo10: "There is a legend oft told in Hyrule Kingdom."): the painting
 // on the top screen, its text alone on a dark canvas on the touch screen (the text's card in the view: the intro, below)
 constexpr uint32_t kStoryCanvas = 0x41fec81d;
@@ -143,7 +145,7 @@ Frame FrameKind() {
         if (k == kStoryCanvas) { story++; known = true; }
         card |= k == kStanceCard[0] || k == kStanceCard[1];
         files |= k == kFilePlate;
-        if (!known && k != kTitleBackdrop && k != kFont) other++;
+        if (!known && k != kTitleBackdrop && !IsFont(k)) other++;
     }
     if (play >= 3) return FramePlay;
     if (blank == frame_key_count) return FrameNone;   // (nothing shown there)
@@ -278,7 +280,17 @@ constexpr Landmark kLandmarks[] = {
 };
 }  // namespace
 // pica_sw.c: a fissure's swirl drawn this picture
+// coop.cpp: a fissure is being crossed (its swirl fills the view: no names over it)
+extern "C" int albw_crossing_now(void) { return Seconds() - crossing_at.load(std::memory_order_relaxed) < .5; }
 extern "C" void albw_crossing_note(void) { crossing_at.store(Seconds(), std::memory_order_relaxed); }
+// an area in words: a course's ("In the Eastern Palace"), or the place it is near in the overworld
+extern "C" void albw_area_name(int course, int number, char* out, int size) {
+    constexpr int kCount = static_cast<int>(sizeof kCourses / sizeof *kCourses);
+    const char* name = course >= 0 && course < kCount && kCourses[course] ? kCourses[course] : "Playing";
+    for (const auto& l : kLandmarks) if (l.course == course && l.number == number) name = l.near_to;
+    std::snprintf(out, static_cast<size_t>(size), "%s%s", name, course == 0 && std::strncmp(name, "Near", 4) == 0 ? ", Hyrule"
+                  : course == 1 && std::strncmp(name, "Near", 4) == 0 ? ", Lorule" : "");
+}
 extern "C" void albw_presence(char* details, int details_size, char* state, int state_size) {
     const char* first = "Playing";   // (no area known: never seen)
     const char* second = "";
@@ -786,10 +798,10 @@ extern "C" int albw_overlay_hidden_texture(uint32_t key, float x0, float x1, flo
         }
     }
     if (std::find(test.begin(), test.end(), key) != test.end()) return 1;
-    if (TitleShown() || StoryShown()) return key != kFont;   // (the title's prompt, the story's text alone, the backdrop left out)
+    if (TitleShown() || StoryShown()) return !IsFont(key);   // (the title's prompt, the story's text alone, the backdrop left out)
     if (key == kBlankFill && SkipShown()) return 1;
     if (CardShown())   // (the card alone, its frame, picture and text: not the wood round it, the map's marker of Link, the game's dim)
-        return key != kStanceCard[0] && key != kStanceCard[1] && key != kFont &&
+        return key != kStanceCard[0] && key != kStanceCard[1] && !IsFont(key) &&
                std::find(std::begin(kCardFrame), std::end(kCardFrame), key) == std::end(kCardFrame);
     if (y0 >= kRowTop && key != kBell && MapRowHidden()) return 1;   // (the map's bottom row)
     if (FileList()) {
@@ -800,7 +812,7 @@ extern "C" int albw_overlay_hidden_texture(uint32_t key, float x0, float x1, flo
         // (the Gear screen's own wood grain, its boxes and frames, is kept: left out, the screen lost its design,
         // 2026-12-10, the user's zelda6.png)
         if (key == kWoodFrame || key == kCloseStrip) return 1;
-        if (e == Equip::Items && (key == kRupee || key == kFont) && x0 > 250.f && y1 < 34.f) return 1;   // the rupee count
+        if (e == Equip::Items && (key == kRupee || IsFont(key)) && x0 > 250.f && y1 < 34.f) return 1;   // the rupee count
     }
     return 0;
 }
@@ -837,7 +849,7 @@ extern "C" int albw_top_ui_hidden(uint32_t key, float x0, float x1, float y0, fl
     extern unsigned g_pica_ui_frame;   // (pica_sw.c: the touch screen's frames)
     if (FileSelect()) {   // the ticker: its band and marks, and its text (the font's, in the band)
         if (key == kTicker[0] || key == kTicker[1]) return 1;
-        if (key == kFont && x0 > .75f) return 1;
+        if (IsFont(key) && x0 > .75f) return 1;
     }
     if (HudLayoutNow()) {
         // the game's rolling rupee count (its wooden frame, reels and rupee, sliding in at the upper right as the rupees
@@ -860,7 +872,7 @@ extern "C" int albw_top_ui_hidden(uint32_t key, float x0, float x1, float y0, fl
             return 1;
         }
         const bool strip = equip_strip_frame == g_pica_ui_frame || equip_strip_frame + 1 == g_pica_ui_frame;   // (a band this frame or the one before)
-        if (key == kFont && ((x1 < -.7f && EquipScreen() != Equip::None) || (x1 < -.5f && strip))) return 1;   // the strip's text
+        if (IsFont(key) && ((x1 < -.7f && EquipScreen() != Equip::None) || (x1 < -.5f && strip))) return 1;   // the strip's text
         if (key == kBlankFill && x1 < -.5f && strip) return 1;                                                // (its dark fill)
     }
     return 0;
@@ -956,7 +968,7 @@ extern "C" void albw_overlay_frame_begin(void) {
     story_alpha_now = 0.f;
 }
 extern "C" void albw_overlay_draw_seen(uint32_t key, float x0, float x1, float y0, float y1) {
-    if (key == kFont && x1 > 0.f && x0 < 320.f && y1 > 0.f && y0 < 240.f) {   // (the title's prompt: its text's box)
+    if (IsFont(key) && x1 > 0.f && x0 < 320.f && y1 > 0.f && y0 < 240.f) {   // (the title's prompt: its text's box)
         std::lock_guard<std::mutex> g(title_lock);
         if (title_frame) {
             if (!title_text_now) { title_now[0] = x0; title_now[1] = x1; title_now[2] = y0; title_now[3] = y1; }
@@ -972,7 +984,7 @@ extern "C" void albw_overlay_draw_seen(uint32_t key, float x0, float x1, float y
     if (key == 0xa4258a8bu && y0 >= kRowTop && y0 < 235.f && x1 - x0 < 200.f) map_row_now = true;
 }
 extern "C" void albw_overlay_draw_alpha(uint32_t key, float alpha) {   // (the story's card fades with its text)
-    if (key != kFont) return;
+    if (!IsFont(key)) return;
     std::lock_guard<std::mutex> g(title_lock);
     story_alpha_now = std::max(story_alpha_now, alpha);
 }
@@ -1133,7 +1145,7 @@ constexpr float kSlotScale = .6f;   // a slot's size on the top screen: 60% of t
 constexpr float kBadgeOver = 8.f;   // how far a slot's button badge stands above its ring (touch-screen pixels, its shadow too)
 }
 extern "C" int albw_hud_group(uint32_t key, const float b[4]) {
-    if ((key == kRupeeIcon || key == kFont) && b[0] > .7f && b[3] < -.55f) return PieceAt(P::HudRupees) < 0 ? -1 : 0;
+    if ((key == kRupeeIcon || IsFont(key)) && b[0] > .7f && b[3] < -.55f) return PieceAt(P::HudRupees) < 0 ? -1 : 0;
     if (PieceAt(P::HudItems) < 0) return -1;
     {
         std::lock_guard<std::mutex> g(keys_lock);
@@ -1527,6 +1539,8 @@ std::atomic<uint32_t> culling_widened{0};
 // axes and its place, 3 x 4), and how many times it was seen (neighbours.cpp; on the game's thread, as that)
 float world_cam[6];
 unsigned world_cam_seen;
+std::mutex world_view_lock;   // (the whole of it, for the names over the other players: coop.cpp, on the overlay's thread)
+float world_view[12], world_view_cot;
 void WidenCulling(CPU* c) {
     const float g = WideGain(), z = ZoomOut(), across = g * z, up = z;
     if (TurnedProjection(c->r[1]) && c->r[3] >= 0x00100000u && k_region_state(c->r[3]) && k_region_state(c->r[3] + 47)) {
@@ -1536,6 +1550,9 @@ void WidenCulling(CPU* c) {
         if (std::fabs(len - 1.f) < .01f) {
             for (int i = 0; i < 3; i++) { world_cam[i] = m[4 * i + 3]; world_cam[3 + i] = m[4 * i + 2]; }
             world_cam_seen++;
+            std::lock_guard<std::mutex> g(world_view_lock);
+            std::memcpy(world_view, m, sizeof m);
+            world_view_cot = Fs(rd32(c->r[1] + 4));
         }
     }
     if (!(across > 1.f) || !TurnedProjection(c->r[1]) || !TurnedProjection(c->r[2])) return;
@@ -1582,12 +1599,20 @@ extern "C" unsigned albw_world_camera(float out[6]) {
     std::memcpy(out, world_cam, sizeof world_cam);
     return world_cam_seen;
 }
+// coop.cpp: the world camera's axes and place (3 x 4, as culled with) and the cotangent of half its height, the zoom in it
+extern "C" int albw_camera_view(float m[12], float* cot) {
+    std::lock_guard<std::mutex> g(world_view_lock);
+    std::memcpy(m, world_view, sizeof world_view);
+    *cot = world_view_cot / ZoomFactor();
+    return world_view_cot > 0.f;
+}
 // pica_sw.c screen_quad_probe: the camera zoom's frustum scale now (1/zoom; 1 when none), a layer about the camera put back
 // at the 3DS's framing by it
 extern "C" float albw_zoom_factor(void) { return ZoomFactor(); }
 extern "C" void albw_sm3dl_fixes_install(void) {
     { extern void albw_rumble_install(void); albw_rumble_install(); }   // (rumble_glue.cpp: the sound-effect cues)
     { extern void albw_neighbours_install(void); albw_neighbours_install(); }   // (neighbours.cpp: the terrain past the area)
+    { extern void albw_coop_install(void); albw_coop_install(); }   // (coop.cpp: the other players' Links)
     { extern void albw_messages_install(void); albw_messages_install(); }   // (font_glyphs.cpp: the delete prompt's buttons)
     // (the function's first instructions as this game has them: push {r4-r7, lr}; mov r4, r0)
     const char* cull = std::getenv("PWR_ALBW_WIDE_CULLING");

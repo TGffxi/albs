@@ -1,6 +1,6 @@
 // alinkbetweenscreens's launcher: what the program shows when it is started on its own (no options). It is the settings menu
 // (src/albw/overlay.cpp, the same as in play) with Play, the game file and the native code on its Game tab:
-//   - the game file: the player's decrypted A Link Between Worlds dump (USA), typed in or chosen with the system's file dialog,
+//   - the game file: the player's decrypted A Link Between Worlds dump (USA, Europe or Japan), typed in or chosen with the system's file dialog,
 //     kept in user/albw/game-path.txt;
 //   - the native code: the game's code recompiled from that dump (tools/albw/recomp/build_module.py, shipped in recomp/),
 //     built once into user/albw/recomp/. The build tools (Python on Windows, or on Linux when the system has none; Zig;
@@ -666,7 +666,7 @@ struct State {
     // save import (the saves section below)
     Snapshot::Saves saves = Snapshot::Saves::Idle;
     fs::path saves_from;          // the saves found, waiting for the player's confirmation
-    std::string saves_detail, saves_note;
+    std::string saves_detail, saves_note, coop_note;
     std::thread saves_worker;     // the search
 #ifdef __ANDROID__
     // the game's GPU driver (the GPU driver section below)
@@ -774,9 +774,9 @@ std::string CheckGame(const std::string& path) {
     std::uint64_t program = 0;
     for (int i = 7; i >= 0; i--) program = program << 8 | h[0x118 + i];
     const int release = dump_release_of(program);
-    if (release < 0 || release == ALBW_JAPAN)
+    if (release < 0)
         return "This is another 3DS game, or another release of it: A Link Between Screens takes The Legend of Zelda: A Link Between Worlds "
-               "(USA or Europe).";
+               "(USA, Europe or Japan).";
     if (!plain) return "This game file is encrypted: decrypt it first (the readme says how).";
     g_release = release;   // (the native code must be built from this release: CheckCode)
     return {};
@@ -1513,7 +1513,7 @@ HWND DialogOwner() {   // the launcher's window, so the dialog stays in front of
 #endif
 
 // the file dialog's title: the releases alinkbetweenscreens runs
-#define DUMP_TITLE "The Legend of Zelda: A Link Between Worlds (USA), decrypted"
+#define DUMP_TITLE "The Legend of Zelda: A Link Between Worlds (USA, Europe or Japan), decrypted"
 constexpr const char* DumpTitle = DUMP_TITLE;
 
 std::string Browse(const std::string& current) {
@@ -1785,6 +1785,31 @@ std::vector<FoundSave> SavesFor(const fs::path& start, fs::path& around) {
         if (const fs::path user = UserFolderOf(start); !user.empty() && !(found = FindSaves(user)).empty()) around = user;
     }
     return found;
+}
+
+// The CO-OP tab's Copy my normal save: a copy of the saves here as the co-op save (coop_share.cpp), which goes to its backups/
+// first. With a randomizer seed on, that seed's.
+std::string ActiveSeed();
+void CopyToCoop() {
+    const std::string seed = ActiveSeed();
+    const fs::path own = S.root / (seed.empty() ? fs::path("user") / "native-save" : FromUtf8("user/albw/randomizer/saves/" + seed)),
+                   coop = seed.empty() ? S.root / "user" / "albw" / "coop" : own / "coop", target = coop / "savedata";
+    std::string note;
+    std::error_code e;
+    if (SaveAt(own / "savedata").files == 0) note = "There is no normal save to copy yet.";
+    else {
+        fs::path staging = coop / "savedata.new";
+        fs::create_directories(coop / "backups", e);
+        fs::remove_all(staging, e);
+        fs::copy(own / "savedata", staging, fs::copy_options::recursive, e);
+        if (!e && fs::exists(target)) fs::rename(target, coop / "backups" / LocalTime(std::time(nullptr), "%Y-%m-%d_%H-%M-%S"), e);
+        if (!e) fs::rename(staging, target, e);
+        note = e ? "The save could not be copied: " + e.message() : "Copied: the co-op save has your three files now.";
+    }
+    Say("launcher: co-op save: %s\n", note.c_str());
+    std::scoped_lock lock{S.lock};
+    S.coop_note = note;
+    S.dirty = true;
 }
 
 // A copy of the saves in `from` in place of the ones here. The current ones go to <user>/albw/save-backups/<date-time>/
@@ -2708,7 +2733,7 @@ bool RandomizerCanceled() {
 // a seed is one of the game mods: the folder of the one that is on, or empty
 std::string ActiveSeed() {
     for (const auto& mod : NativeMods::GameMods())
-        if (mod.enabled && !NativeMods::SeedTitle(mod).empty()) return mod.name;
+        if (NativeMods::Plays(mod) && !NativeMods::SeedTitle(mod).empty()) return mod.name;
     return {};
 }
 void UseSeed(const std::string& folder) {
@@ -3287,7 +3312,7 @@ std::string IssueBody(const ReportFields& f, const std::vector<std::string>& lin
     body += "\n### Your setup\n\n" + or_none(f.setup) +
             "\n\n### Screenshots or video\n\n" + or_none(f.media) +
             "\n\n### Before you send it\n\n"
-            "- [x] I'm playing my own decrypted dump of The Legend of Zelda: A Link Between Worlds (USA or Europe)\n"
+            "- [x] I'm playing my own decrypted dump of The Legend of Zelda: A Link Between Worlds (USA, Europe or Japan)\n"
             "- [x] The log I attached is from the play session where the problem happened, not from a later start of "
             "the game (I checked its date and time)\n\n"
             "<sub>Sent from A Link Between Screens' REPORT tab, in " + std::string(S.in_game ? "the game's menu" : "the launcher") +
@@ -3632,6 +3657,7 @@ bool StartGame() {
         fs::create_directories(S.root / FromUtf8(own + "/states"), e);
         set("PWR_SAVE_DIR", own);
         set("ALBW_STATE_DIR", own + "/states");
+        set("ALBW_SEED", seed);   // (its co-op save is in that folder: coop_share.cpp)
         if (!sync_was_off) set("RECOMP_SAVES_OFF", "1");
         Say("launcher: randomizer: %s, with its own saves\n", seed.c_str());
     }
@@ -3640,6 +3666,7 @@ bool StartGame() {
     if (!seed.empty()) {
         set("PWR_SAVE_DIR", "");
         set("ALBW_STATE_DIR", "");
+        set("ALBW_SEED", "");
         if (!sync_was_off) set("RECOMP_SAVES_OFF", "");
     }
     if (!started) {
@@ -3707,6 +3734,7 @@ void Publish() {
         s.saves_from = Utf8(fs::path(S.saves_from).make_preferred());
         s.saves_detail = S.saves_detail;
         s.saves_note = S.saves_note;
+        s.coop_note = S.coop_note;
         s.saves_folder = Utf8(SaveFolder().make_preferred());
         s.report_logs = S.report_logs;
         s.report = S.report;
@@ -3800,13 +3828,13 @@ bool albw_randomizer_snapshot(ALBW::Randomizer::Snapshot& out) {
     static std::string last;
     bool in_game;
     { std::scoped_lock lock{S.lock}; in_game = S.in_game; }
-    out.option = !*RandomizerZip ? 0 : in_game ? 2 : 1;
+    out.option = !*RandomizerZip ? 0 : in_game ? 2 : g_release != ALBW_USA ? 3 : 1;
     if (!in_game) out.values = RandomizerValues();
     for (const auto& mod : NativeMods::GameMods()) {
         const std::string title = NativeMods::SeedTitle(mod);
         if (title.empty()) continue;
         out.seeds.push_back({mod.name, title});
-        if (mod.enabled && out.active.empty()) out.active = mod.name;
+        if (NativeMods::Plays(mod) && out.active.empty()) out.active = mod.name;
     }
     {
         std::scoped_lock lock{RJ().lock};
@@ -3895,6 +3923,7 @@ extern "C" void albw_launcher_action(int kind, const char* text) {
     case Kind::LauncherImportConfirm: ConfirmSaves(); break;
     case Kind::LauncherImportCancel: CancelSaves(); break;
     case Kind::LauncherSavesFolder: OpenFolder(SaveFolder()); break;
+    case Kind::LauncherCoopCopy: CopyToCoop(); break;
     case Kind::LauncherUpdate: StartUpdate(); break;
 #ifdef __ANDROID__
     case Kind::LauncherGpuDriver: {
@@ -4394,7 +4423,7 @@ extern "C" int albw_launcher_prepare(const char* game, const char* done) {
     };
     const std::string path = Trim(game && *game ? std::string(game) : ReadText(S.user / "albw" / "game-path.txt"));
     if (path.empty()) {
-        say("wrong-input game Choose your decrypted dump of The Legend of Zelda: A Link Between Worlds (USA).");
+        say("wrong-input game Choose your decrypted dump of The Legend of Zelda: A Link Between Worlds (USA, Europe or Japan).");
         return 1;
     }
     Status("Checking your game file");

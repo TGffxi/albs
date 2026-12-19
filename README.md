@@ -4,7 +4,7 @@
 [![Releases](https://img.shields.io/github/v/release/TGffxi/albs?include_prereleases&label=Touch%20releases)](https://github.com/TGffxi/albs/releases)
 [![Upstream](https://img.shields.io/badge/upstream-gminustwo%2Falbs-blue)](https://github.com/gminustwo/albs)
 
-**An unofficial Android-focused touchscreen extension of A Link Between Screens by [gminustwo](https://github.com/gminustwo/albs), based on upstream v0.0.7.** The upstream native recompiler, graphics, single-screen presentation and game runtime are the foundation of this work. Our additions are specifically the mobile input layer, its configuration, and Android release tooling. This is not a new game port or a replacement for upstream.
+**An unofficial Android-focused touchscreen extension of A Link Between Screens by [gminustwo](https://github.com/gminustwo/albs), originally based on upstream v0.0.7. This integration branch incorporates upstream v0.0.9 and is not yet a tested release.** The upstream native recompiler, graphics, single-screen presentation and game runtime are the foundation of this work. Our additions are specifically the mobile input layer, its configuration, and Android release tooling. This is not a new game port or a replacement for upstream.
 
 ![ALBS Touch V4 control layout concept](docs/touch-layout.svg)
 
@@ -123,7 +123,7 @@ ultrawide, at up to 144 FPS and 4K, with HDR, texture packs and save states.
 - **A randomizer**: every item somewhere else, with 30 options for what gets shuffled (the launcher's
   MODS tab). It is rickfay's [A Link Between Worlds
   Randomizer](https://github.com/rickfay/z17-randomizer), fetched and run for you; each seed has its
-  own saves. For the USA game, on Windows, Linux and Mac.
+  own saves. For the USA game only, on Windows, Linux and Mac.
 - **Discord Rich Presence**: your Discord profile shows that you're playing and where you are
   (Hyrule near Kakariko Village, a dungeon, the file select). On by default on PC and Mac, with the
   Discord app open on the same computer; a switch on the GAME tab turns it off.
@@ -139,7 +139,7 @@ ultrawide, at up to 144 FPS and 4K, with HDR, texture packs and save states.
    `alinkbetweenscreens.app`). The Mac app is not notarized: the first time, choose **Open
    Anyway** in System Settings, Privacy & Security.
 3. Start `albs.exe` (or the AppImage). In the launcher's GAME tab, choose your
-   decrypted dump of **The Legend of Zelda: A Link Between Worlds**, the USA or the European
+   decrypted dump of **The Legend of Zelda: A Link Between Worlds**, the USA, European or Japanese
    release: a `.3ds`, `.cci`, `.cxi` or `.zcci` file. The launcher checks it and builds the
    native code (a few minutes, once). On Android, **Browse...** copies the game file into the
    app; the native code is built on a PC (**Build for Android** on its GAME tab), and
@@ -148,9 +148,37 @@ ultrawide, at up to 144 FPS and 4K, with HDR, texture packs and save states.
    program, starts the game without the launcher; so does **Skip the launcher**.
 
 The European release plays in English, French, German, Italian or Spanish, the USA release in
-English, French or Spanish: the launcher's **Language** (GAME tab). Both read the same saves, so
-a file from one continues in the other; save states load only into the release that made them.
-The Japanese release is not supported yet: the launcher says so when it sees it.
+English, French or Spanish: the launcher's **Language** (GAME tab). The Japanese release (*Zelda no
+Densetsu: Kamigami no Triforce 2*) plays in Japanese. All three read the same saves, so a file from one
+continues in another; save states load only into the release that made them.
+
+## Online co-op (experimental)
+
+Play with up to three friends. Everyone plays their own game, and in the same area you see each other's Link: where they
+are, what they do (merged into a wall too), what they hold, shoot, throw and carry, their tunic's colors, and the sounds
+they make. The North American, European and Japanese releases can play together.
+
+To share progress, turn on **Co-op save** in the launcher's **CO-OP** tab before Play. The game then plays a save of its own,
+apart from your normal one, and with friends who play theirs you share the story, items, keys, opened chests and doors,
+hearts and the rupees out of chests. Each player keeps their own wallet, and an item rented from Ravio is lost only by the
+player who falls. **Shared enemies** (on with it, experimental) has you fight the same enemies in the same area: each goes
+for the player nearest to it, and what one of you takes from it, a boss included, it loses for everyone. Progress adds up: when someone joins, everyone ends up with all that any of you had.
+In the same area the things around you are the same too: pots, bushes and rocks one of you breaks or picks up, torches you
+light, chests and locked doors you open, levers you pull, gravestones and statues you move, walls you crack open. What you find in them is your own.
+Start a new file together, or copy your normal save into the co-op save from the same tab. The co-op save is backed up at
+each start (`user/albw/coop/backups`).
+
+In the game, open the menu (F1, or Back + Start) and the **CO-OP** tab:
+
+- **Host a room** gives you a room code. Your friends type it in their CO-OP tab and choose **Join**.
+- **Join any public room** puts you in whichever public room has space, the fullest first.
+- **Private relay** (the default) needs no router setup, and nobody sees your address. **Direct when possible** connects the
+  players' computers to each other where it can, which is faster but shows them each other's address.
+- **LAN or address** uses no service: your friends join by the host's address, on your network, over a VPN such as
+  Tailscale, or with UDP port 24874 forwarded to the host.
+
+Everyone needs the same version. Frame rate, resolution and screen shape can differ. The Android app has no room codes yet:
+it plays by **LAN or address** only.
 
 ## Controls
 
@@ -222,7 +250,8 @@ The settings menu (F1, Back + Start) has these tabs:
   any at random, **Make a seed** (about half a minute), and which game to play, the normal one or one
   of your seeds. Begin a new file in a seed: its saves and quick save are its own
   (`user/albw/randomizer/saves/`), and the normal game's are never touched. `spoiler.json` in the
-  seed's mod folder tells where everything is. Then game mods (in `user/mods/game/`).
+  seed's mod folder tells where everything is. With the European or Japanese game the randomizer is not
+  offered, and seeds already made wait for the USA one. Then game mods (in `user/mods/game/`).
 - **CONTROLS** and **REPORT** (your session logs, and the bug report form).
 
 ## Saves
@@ -249,8 +278,8 @@ browser and the logs folder beside it. Please check the open issues first, and r
 per issue. What to have at hand:
 
 - **The version**: at the bottom of the launcher's GAME tab and on the log's first line, e.g.
-  "A Link Between Screens 0.0.7". Newer versions may already fix it: the launcher offers updates.
-- **Your game**: the USA or the European release (the log's `game:` line names it).
+  "A Link Between Screens 0.0.9". Newer versions may already fix it: the launcher offers updates.
+- **Your game**: the USA, European or Japanese release (the log's `game:` line names it).
 - **What happened and where**: Hyrule or Lorule, the area or dungeon and its floor (or a menu,
   a cutscene, the launcher) and the moment, whether it happens every time, and how to get there.
 - **The session log (required)**: a bug report needs the log of the play session where the
@@ -294,6 +323,9 @@ blended for the faster frame rates.
 No dump is needed to build: the program holds nothing from the game. It needs CMake, Ninja,
 GCC or Clang, SDL2, the Vulkan headers and loader, glslc (or glslangValidator), zstd, and
 libpng with zlib. The version is `ALBW_NATIVE_VERSION` in `native/CMakeLists.txt`.
+
+Online co-op's room codes need libdatachannel: `tools/build_netdeps.sh <folder>` builds it (pinned sources), and
+`-DALBW_NETDEPS=<folder>` gives it to CMake. Without it, co-op connects by address only.
 
 ### Windows (MSYS2 UCRT64)
 
@@ -344,12 +376,13 @@ downloads from its releases, not part of A Link Between Screens. Problems with a
 logic are for its page; problems with running it here are for ours. The controller rumble is by
 [@AbstractMonkey](https://github.com/AbstractMonkey), from
 [albw-native](https://github.com/spacestate1/albw-native)
-([PR #49](https://github.com/spacestate1/albw-native/pull/49), MIT).
+([PR #49](https://github.com/spacestate1/albw-native/pull/49), MIT). Online co-op connects the players with
+[libdatachannel](https://github.com/paullouisageneau/libdatachannel).
 
 ## License
 
 `native/` is GPL-3.0-or-later (`native/LICENSE`); `src/` and `tools/` are GPL-2.0-or-later
 (`license.txt`). Dear ImGui, AMD FidelityFX FSR 1 and albw-native's rumble
-(`native/third_party/albw-native/LICENSE`) are MIT. *The Legend of Zelda: A Link
-Between Worlds* belongs to Nintendo; this project contains none of it and is not affiliated with
+(`native/third_party/albw-native/LICENSE`) are MIT. *The Legend of Zelda: A Link Between Worlds*
+belongs to Nintendo; this project contains none of it and is not affiliated with
 Nintendo.

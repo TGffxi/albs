@@ -16,6 +16,7 @@
 #include <string>
 #include <thread>
 #include "ini.h"
+#include "dump.h"   // (g_release)
 #include "mods.h"
 #include "randomizer_host.h"
 #include "albw.h"
@@ -91,6 +92,7 @@ ALBW::EmulatorSettings emulator, launched;   // now, and as the launcher started
 bool launcher_mode = false;                 // the program is the launcher (launcher.cpp): no game behind the menu
 std::mutex upload_lock;                     // video.c holds its queue lock around Init
 int capturing = -1;                         // the control waiting for a new key or button
+bool composing = false;                     // an input method's letters wait to be settled (SDL_TEXTEDITING)
 bool capture_armed = false;                 // the pad button that chose it has been released
 double capture_until = 0;
 // Quick save's or Quick load's gamepad combo (input.c input_combo) waiting for its count to end: whatever is held
@@ -225,9 +227,12 @@ void RefreshMods();
 /// Each frame: the randomizer's part of the MODS tab where it changed (launcher.cpp), and the mod list with it
 void PollRandomizer() {
     static unsigned seen = 0;
+    static int release = -1;   // (the game file's: another one chosen, the randomizer comes or goes)
     const unsigned now = albw_randomizer_changes();
-    if (now == seen) return;
+    if (now == seen && release == g_release) return;
     const bool list = seen != 0;
+    if (release >= 0 && release != g_release) RefreshMods();   // (what the list says of the seeds)
+    release = g_release;
     seen = now;
     ALBW::Randomizer::Snapshot s;
     if (albw_randomizer_snapshot(s) && list) RefreshMods();   // (a seed more, or another one played)
@@ -740,9 +745,13 @@ extern "C" int albw_overlay_event(const SDL_Event* e, float sx, float sy) {
         if (!visible) return 0;
         O().Text(e->text.text);
         return 1;
+    case SDL_TEXTEDITING:   // an input method's letters not settled yet (kana on their way to kanji)
+        composing = e->edit.text[0] != 0;
+        return visible;
     case SDL_KEYDOWN:
     case SDL_KEYUP: {
         if (!visible) return 0;
+        if (composing && e->type == SDL_KEYDOWN) return 1;   // (Enter settles them, Esc drops them: not the box's OK and Cancel)
         if (e->key.repeat) return 1;   // ImGui repeats held keys itself
         Modifiers(e->key.keysym.mod);
         if (const ImGuiKey key = KeyOf(e->key.keysym.sym); key != ImGuiKey_None) O().Key(key, e->type == SDL_KEYDOWN);
@@ -804,16 +813,23 @@ extern "C" void albw_overlay_frame(void) {
     }
 #endif
 #ifdef __ANDROID__
-    {   // the on-screen keyboard while a text field is typed in (the REPORT tab's): Android shows it only when asked,
-        // where desktop systems take typed text all the time
-        static bool keyboard = false;
-        if (const bool typing = O().Typing(); typing != keyboard) {
+    constexpr bool ask = true;
+    static int keyboard = 0;
+#else
+    const bool ask = g_release == ALBW_JAPAN;
+    static int keyboard = -1;
+#endif
+    if (ask) {
+        // the on-screen keyboard while a text field is typed in (the REPORT tab's): Android shows it only when asked,
+        // where desktop systems take typed text all the time. With the Japanese game there too: an input method left on
+        // would take play's keys (W, A, S, D) for kana and show its window over the game
+        if (const int typing = O().Typing() ? 1 : 0; typing != keyboard) {
             keyboard = typing;
+            composing = false;
             if (typing) SDL_StartTextInput();
             else SDL_StopTextInput();
         }
     }
-#endif
     if (capturing >= 0) {
         if (!capture_armed && !video_pad_any_held()) capture_armed = true;
         if (Now() > capture_until) {
@@ -910,6 +926,7 @@ extern "C" void albw_overlay_frame(void) {
         case Kind::LauncherImportConfirm:
         case Kind::LauncherImportCancel:
         case Kind::LauncherSavesFolder:
+        case Kind::LauncherCoopCopy:
         case Kind::LauncherGpuDriver:
         case Kind::LauncherGpuDriverInstall:
         case Kind::LauncherImportCode:
